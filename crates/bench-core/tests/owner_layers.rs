@@ -234,6 +234,28 @@ fn minivi_plan() {
     assert_eq!(p.data["shader_cache"]["play_cache"]["candidates"], serde_json::json!([]));
 }
 
+/// longroad's ray tracing is the card's: hardware sets LONGROAD_HW_RT=1 with the software BVH
+/// builder off and no stand-in ambient light, as longroad's own launcher does; software is refused.
+#[test]
+fn longroad_ray_tracing_is_the_cards_alone() {
+    let src = Source::embedded();
+    let all = layers::load_profiles(&src).unwrap();
+    let p = all.get("longroad").unwrap().clone();
+    let preset = defs::load_preset("portwatch", &src).unwrap();
+    let mut res = layers::resolve(&preset, &IndexMap::new());
+    res.settings.insert("ray_tracing".into(), serde_json::json!("hardware"));
+    let paths = LaunchPaths { layer_exe: r"D:\layers\x\target\release\x.exe", game_exe: r"F:\G\game_scarlett_master.exe", run_dir: RUN,
+        cache_dir: r"C:\cache\standard-x", save_dir: Some(r"C:\out\run1\data"), home_dir: Some(HOME) };
+    let lp = layers::launch_plan(&p, &res.settings, &paths, None);
+    for want in ["LONGROAD_HW_RT=1", "LONGROAD_BVH_BUILDER=0", "LONGROAD_AMBIENT=0"] {
+        assert!(lp.argv.iter().any(|a| a == want), "{want}: {:?}", lp.argv);
+    }
+    assert!(!lp.argv.iter().any(|a| a == "LONGROAD_BVH_BUILDER=1"), "{:?}", lp.argv);
+    res.settings.insert("ray_tracing".into(), serde_json::json!("software"));
+    let m = layers::map_settings(&p, &res.settings);
+    assert!(m.unsupported.iter().any(|u| u.contains("hardware only")), "{:?}", m.unsupported);
+}
+
 #[test]
 fn revictory_plan() {
     let (p, lp, ex) = common("revictory", "VICTORY");

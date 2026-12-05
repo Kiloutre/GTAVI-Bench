@@ -610,6 +610,37 @@ fn dlss_unavailable_flag_from_layer_runtime_event() {
     }
 }
 
+/// A run that set some of the port's own switches (`launch --port-env`) is flagged
+/// PORT_SWITCHES_SET (warn), naming them; a run without any is not.
+#[test]
+fn port_switches_are_named_in_a_warn_flag() {
+    let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
+    let sc = defs::load_scenario("indoor", &fixture).unwrap();
+    let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
+    let preset = defs::load_preset(sc.data["preset"].as_str().unwrap(), &fixture).unwrap();
+    let opt = BuildOptions { generated_at: Some(1767225600.0), ..Default::default() };
+    let flag = |r: &Value, code: &str| r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == code).cloned();
+
+    let mut run = runfolder::load(&golden("synthetic-run"), true).unwrap();
+    run.meta["port_switches"] = json!({"LONGROAD_HEAP_TWIN": "1", "LONGROAD_LEAVE_OUT": "none"});
+    let r = report::build(&run, &sc, &path, &preset, &fixture, &opt).unwrap();
+    assert_eq!(report::validate(&r), Vec::<String>::new());
+    let f = flag(&r, report::FLAG_PORT_SWITCHES).expect("flag");
+    assert_eq!(f["severity"], "warn");
+    let d = f["detail"].as_str().unwrap();
+    assert!(d.contains("LONGROAD_HEAP_TWIN=1") && d.contains("LONGROAD_LEAVE_OUT=none") && d.contains("not run as it ships"), "{d}");
+
+    // none set (or an empty record): no flag
+    for meta in [None, Some(json!({}))] {
+        let mut run = runfolder::load(&golden("synthetic-run"), true).unwrap();
+        if let Some(m) = meta {
+            run.meta["port_switches"] = m;
+        }
+        let r = report::build(&run, &sc, &path, &preset, &fixture, &opt).unwrap();
+        assert!(flag(&r, report::FLAG_PORT_SWITCHES).is_none());
+    }
+}
+
 /// A run whose graphics card maker came from the test override (`--gpu-vendor`, `[dev] gpu_vendor`)
 /// is invalid (GPU_VENDOR_OVERRIDDEN), with both makers named; an FSR or XeSS runtime that was not
 /// found is flagged under its own name.

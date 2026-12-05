@@ -55,7 +55,7 @@ fn run_case_with(d: &Path, mode: &str, nav_extra: &str) -> (Case, Vec<RunProgres
     });
     let req = RunRequest { short_run: false, layer_path: layer.to_string_lossy().into_owned(), game_path: game.to_string_lossy().into_owned(),
         preset_id: "series-x-default".into(), overrides: Overrides::new(), output_dir: d.join("out").to_string_lossy().into_owned(),
-        overlay: false, video: true, evidence_screenshot: true, warmup: WarmupMode::Proceed, advanced: AdvancedSettings::default() };
+        overlay: false, video: true, evidence_screenshot: true, warmup: WarmupMode::Proceed, advanced: AdvancedSettings::default(), port_env: Overrides::new() };
     let (tx, rx) = mpsc::channel();
     let sink = Arc::new(Collect { progress: Mutex::new(vec![]), done: Mutex::new(Some(tx)) });
     svc.start_run(req, sink.clone()).unwrap();

@@ -251,6 +251,21 @@ message = "longroad offers no DLSS ultraperformance mode"
 [[variant.constraint]]
 forbid = { framegen_type = "fsr4" }
 message = "longroad's --fg-type offers auto, dlss and fsr"
+[[variant.constraint]]
+forbid = { ray_tracing = "software" }
+message = "longroad's ray tracing is the card's own (DXR, LONGROAD_HW_RT): hardware only"
+[[variant.map]]                 # longroad's ray tracing is the card's alone (LONGROAD_HW_RT, set by the family's rule). The family's software BVH builder switch is, in longroad, an early path its menu calls "slow, broken" that also reserves 3.2 GB up front (pipeline.rs builder_runs, upload.rs reserve_early; 7076b9d): kept off, as longroad's own launcher leaves it
+setting = "ray_tracing"
+when = { ray_tracing = "hardware" }
+channel = "set"
+key = "{P}_BVH_BUILDER"
+value = "0"
+[[variant.map]]                 # with the card's ray tracing no stand-in ambient light, as longroad's launcher sets it (scripts/play-longroad.ps1: LONGROAD_AMBIENT=0 when RT is on)
+setting = "ray_tracing"
+when = { ray_tracing = "hardware" }
+channel = "set"
+key = "{P}_AMBIENT"
+value = "0"
 [variant.prewarm]               # docs/DESIGN.md, "Shader pre-warm"; static source check 2026-12-04 (87feabe)
 mode = "commands"               # "Warm shaders and run": the game's shaders translated first (main.rs `Shaders`), the warm-up route makes the pipelines it uses
 [[variant.prewarm.commands]]

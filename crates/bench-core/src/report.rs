@@ -16,6 +16,8 @@ pub const SCHEMA_ID: &str = "gtavi-bench/report/1.6.0";
 pub const OLD_SCHEMA_IDS: [&str; 4] = ["gtavi-bench/report/1.1.0", "gtavi-bench/report/1.2.0", "gtavi-bench/report/1.3.0", "gtavi-bench/report/1.4.0"];
 /// The program's version, from the one place it is set: `[workspace.package] version`.
 pub const GENERATOR_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The run set some of the port's own switches (`launch --port-env`): it did not run as it ships.
+pub const FLAG_PORT_SWITCHES: &str = "PORT_SWITCHES_SET";
 const GIB: f64 = (1u64 << 30) as f64;
 const HOST_CPU_WARN_PCT: f64 = 90.0;
 const DISK_BUSY_WARN_PCT: f64 = 50.0;
@@ -916,6 +918,9 @@ pub fn start_warning_words(rep: &Value) -> Vec<String> {
             "SETTINGS_SKIPPED" => format!("settings skipped: {}", w["skipped"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(", "))
                 .filter(|s| !s.is_empty()).unwrap_or_else(|| text.to_string())),
             "PORTWATCH_NOT_MATCHED" => "PortWatch not matched: the preset's own settings".to_string(),
+            "PORT_SWITCHES_SET" => format!("port switches: {}", w["switches"].as_object().map(|m| m.iter()
+                .map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join(", "))
+                .filter(|s| !s.is_empty()).unwrap_or_else(|| text.to_string())),
             _ => text.to_string(),
         })
     }).collect()
@@ -1814,6 +1819,13 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         flags.add(crate::portwatch::FLAG_VENDOR_OVERRIDDEN, "warn",
             format!("TEST OVERRIDE: the graphics card maker was taken as {} ({}), but this computer's main card is {}: the settings followed the {} row, \
                      so this run is a test of the tool, not a result", name("used"), gv["override_source"].as_str().unwrap_or("override"), name("detected"), name("used")), None);
+    }
+    // The port's own switches set for this run (`launch --port-env`): a developer's comparison of
+    // the port's switches, so the port did not run as it ships
+    if let Some(ps) = meta.get("port_switches").and_then(|v| v.as_object()).filter(|m| !m.is_empty()) {
+        let list = ps.iter().map(|(k, v)| format!("{k}={}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join(", ");
+        flags.add(FLAG_PORT_SWITCHES, "warn",
+            format!("port switches set for this run: {list}; the port did not run as it ships"), None);
     }
     // PortWatch: the picture is the game window on the desktop, which Windows scales down from the
     // port's output on a smaller desktop: noted (info), with the internal resolution the port's log

@@ -501,6 +501,9 @@ pub(crate) struct Ctx {
     gpu_vendor: Value,
     /// The plain-words test-override line, shown as a warning for the whole run (None: no override).
     gpu_vendor_line: Option<String>,
+    /// The port's own switches for this run ([`RunRequest::port_env`], checked in [`start`]): set in
+    /// the launch's environment after the profile's, run.json `port_switches`, flag PORT_SWITCHES_SET.
+    port_env: Overrides,
     /// What the run starts with despite it (owner, 2026-12-04: "Yes, warnings"): `warning` events
     /// ({"code", "text", ...}) for PortWatch not matched and settings skipped.
     start_warnings: Vec<Value>,
@@ -579,6 +582,42 @@ fn warm_expectation(ctx: &Ctx, skip: Option<bench_core::warmskip::SkipCfg>) -> (
     (expect, saved)
 }
 
+/// The port's own switches a run asks for (`--port-env`), checked: each an environment variable
+/// with the profile's prefix (`LONGROAD_...`), none that the tool sets itself (the profile's
+/// `[launch.env]` and `[launch.set]`: its home, cache, keys file and the like). Upper-cased, as
+/// Windows treats variable names.
+pub(crate) fn port_switches(profile: &layers::Profile, asked: &Overrides) -> Result<Overrides, String> {
+    if asked.is_empty() {
+        return Ok(Overrides::new());
+    }
+    let prefix = profile.data["prefix"].as_str().unwrap_or("").to_uppercase();
+    if prefix.is_empty() {
+        return Err(format!("The {} profile has no switch prefix: --port-env is for ports with their own switches.", profile.id));
+    }
+    let prefix = format!("{prefix}_");
+    let launch = &profile.data["launch"];
+    let mut own: Vec<String> = ["env", "set"].iter()
+        .filter_map(|t| launch[*t].as_object())
+        .flat_map(|o| o.keys().map(|k| k.to_uppercase()))
+        .collect();
+    // the preload cap's jobs switch (`[launch] preload_jobs_env`, 1.0.12) is the tool's too
+    if let Some(jobs) = launch["preload_jobs_env"].as_str().filter(|s| !s.is_empty()) {
+        own.push(jobs.to_uppercase());
+    }
+    let mut out = Overrides::new();
+    for (k, v) in asked {
+        let key = k.trim().to_uppercase();
+        if key.len() <= prefix.len() || !key.starts_with(&prefix) || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+            return Err(format!("{k}: a port switch is one of the port's own variables, {prefix}<NAME>."));
+        }
+        if own.contains(&key) {
+            return Err(format!("{k}: the tool sets this one itself for every run."));
+        }
+        out.insert(key, v.clone());
+    }
+    Ok(out)
+}
+
 pub fn start(svc: &RealService, req: RunRequest, sink: Arc<dyn RunSink>) -> ServiceResult<RunHandle> {
     // everything known before the launch, warnings included: the same plan the launcher showed
     // before Run (plan_warnings)
@@ -590,6 +629,12 @@ pub fn start(svc: &RealService, req: RunRequest, sink: Arc<dyn RunSink>) -> Serv
     }
     let game_exe = game_exe.ok_or_else(|| err("bad-game-folder", "The game folder does not hold the game executable."))?;
     let ctx_profile_family = family_of(&profile.title, &profile.id);
+    let port_env = port_switches(&profile, &req.port_env).map_err(|why| err("bad-port-env", why))?;
+    if !port_env.is_empty() {
+        let list = port_env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
+        start_warnings.push(json!({"code": "PORT_SWITCHES_SET", "switches": port_env,
+            "text": format!("Port switches set for this run: {list}. The port does not run as it ships (report flag PORT_SWITCHES_SET).")}));
+    }
     let overrides = IndexMap::new();
     let portwatch_run = pw_plan.is_some();
     let sid = svc.scenario_id();
@@ -713,6 +758,7 @@ pub fn start(svc: &RealService, req: RunRequest, sink: Arc<dyn RunSink>) -> Serv
         warmup_decision,
         prewarm,
         gpu_vendor: vendor_facts.record(), gpu_vendor_line: vendor_facts.override_line(), start_warnings,
+        port_env,
     };
     let test_desktop = svc.opts.desktop.as_ref().map(|d| d.0);
     let slot_owner = svc.current.clone();
@@ -2509,6 +2555,20 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     // the port's own preload is capped (1.0.12): its jobs switch, set again after the scrub
     ctx.preload_cap.apply(&mut lp.env);
     ev.ev(json!({"event": "preload-cap", "cap": ctx.preload_cap.record(), "line": ctx.preload_cap.line()}));
+    // the port's own switches for this run (--port-env), never one the tool sets ([`port_switches`]):
+    // through the port's set flag where it has one, after the profile's (VIctory's `play` clears
+    // every inherited switch and takes `--set NAME=VALUE` last), else in its environment after the
+    // profile's, so the pre-launch commands and the game both get them
+    if !ctx.port_env.is_empty() {
+        let set_flag = prof.data["launch"]["set_flag"].as_str().filter(|f| !f.is_empty()).map(str::to_string);
+        for (k, v) in &ctx.port_env {
+            match &set_flag {
+                Some(f) => lp.argv.extend([f.clone(), format!("{k}={v}")]),
+                None => drop(lp.env.insert(k.clone(), v.clone())),
+            }
+        }
+        ev.ev(json!({"event": "port-switches", "switches": ctx.port_env, "through": set_flag.as_deref().unwrap_or("environment")}));
+    }
     // what the run starts with despite it (owner, 2026-12-04: "Yes, warnings"): every warning of
     // the plan (the launcher's list before Run), in its order, on the run screen from the start;
     // the press-A note waits for the title screen. The report's flags and picture read the
@@ -4894,6 +4954,10 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         });
         // the graphics card maker (a test override makes the report invalid: GPU_VENDOR_OVERRIDDEN)
         meta["gpu_vendor"] = ctx.gpu_vendor.clone();
+        // the port's own switches for this run (report flag PORT_SWITCHES_SET)
+        if !ctx.port_env.is_empty() {
+            meta["port_switches"] = json!(ctx.port_env);
+        }
         // the shader pre-warm: seed, launch changes, preload or pre-launch commands (report shader_cache.prewarm)
         if !pw_rec.borrow().is_null() {
             meta["prewarm"] = pw_rec.borrow().clone();
@@ -5959,6 +6023,30 @@ mod plan_tests {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn port_switches_are_the_ports_own_and_never_the_tools() {
+        let src = bench_core::defs::Source::embedded();
+        let all = bench_core::layers::load_profiles(&src).unwrap();
+        let lr = all.get("longroad").expect("the longroad profile");
+        let asked = |pairs: &[(&str, &str)]| -> crate::dto::Overrides { pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
+        // none: nothing to check
+        assert!(super::port_switches(lr, &asked(&[])).unwrap().is_empty());
+        // the port's own, upper-cased as Windows treats names
+        let ok = super::port_switches(lr, &asked(&[("longroad_heap_twin", "1"), ("LONGROAD_LEAVE_OUT", "none")])).unwrap();
+        assert_eq!(ok.get("LONGROAD_HEAP_TWIN").map(String::as_str), Some("1"));
+        assert_eq!(ok.get("LONGROAD_LEAVE_OUT").map(String::as_str), Some("none"));
+        // another program's variable, a bare prefix, an odd name: refused
+        for k in ["PATH", "DARNER_HEAP_TWIN", "LONGROAD_", "LONGROAD_A B"] {
+            let e = super::port_switches(lr, &asked(&[(k, "1")])).unwrap_err();
+            assert!(e.contains("LONGROAD_<NAME>"), "{k}: {e}");
+        }
+        // one the tool sets itself for every run (its key file, its cache): refused
+        for k in ["LONGROAD_KEYS_FILE", "LONGROAD_CACHE_DIR", "LONGROAD_PRELOAD_JOBS"] {
+            let e = super::port_switches(lr, &asked(&[(k, "x")])).unwrap_err();
+            assert!(e.contains("sets this one itself"), "{k}: {e}");
+        }
+    }
 
     #[test]
     fn a_warm_up_wait_before_the_world_always_has_a_cap() {

@@ -415,6 +415,12 @@ pub struct RunRequest {
     pub short_run: bool,
     #[serde(default)]
     pub advanced: AdvancedSettings,
+    /// The port's own switches for this run (`launch --port-env KEY=VALUE`): environment variables
+    /// with the profile's prefix (`LONGROAD_...`), set after the inherited ones are scrubbed, for a
+    /// developer comparing a port's switches. Never saved; a run with any is flagged
+    /// PORT_SWITCHES_SET (the port did not run as it ships).
+    #[serde(default)]
+    pub port_env: Overrides,
 }
 
 fn yes() -> bool {

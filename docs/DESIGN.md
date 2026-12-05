@@ -182,6 +182,17 @@ windowed, and as evidence a 3840x2160 screenshot in the world with the fps shown
   `portwatch.json` record `gpu_vendor` (detected, used, overridden, source); the evidence stamp
   ends with `TEST: AMD assumed on NVIDIA (GPU_VENDOR_OVERRIDDEN)`; the report flags
   `GPU_VENDOR_OVERRIDDEN` (invalid). A value other than nvidia, amd or intel refuses the run.
+- **Port switches for one run** (`launch --port-env KEY=VALUE`, repeatable; `RunRequest::port_env`).
+  For a port's developer comparing the port's own switches on Bench's fixed shots: each key must
+  carry the profile's prefix (`LONGROAD_`, `DARNER_`, ...) and must not be one the tool sets itself
+  (`[launch.env]`, `[launch.set]`: home, cache, key file, ...), else the run is refused
+  (`bad-port-env`). They go through the profile's `set_flag` where it has one, after the profile's
+  own (`--set NAME=VALUE` last: VIctory's `play` clears inherited switches), else into the launch's
+  environment after the profile's, so the pre-launch commands get them too. Never saved. The run
+  starts with a `PORT_SWITCHES_SET` warning (launcher, overlay, `run.warnings`), writes a
+  `port-switches` event and run.json `port_switches`, and the report flags `PORT_SWITCHES_SET`
+  (warn): the port did not run as it ships. A switch that changes the shader translation is not
+  part of the cache check: use `--warm-then-run`.
 - **Output check before the run** (`RealService::portwatch_gate`, also a blocker in the launch
   preview; error code `portwatch-output`). It reads the primary display mode
   (`system.display`, `EnumDisplaySettings`). Desktop 3840x2160: pass. A smaller or unknown
@@ -1486,6 +1497,7 @@ when it has frame times, and the run is always `valid`. Reports made before 1.0.
 | `PORTWATCH_NO_EVIDENCE` | warn | PortWatch: no evidence picture (capture, fps reading or file missing) |
 | `PORTWATCH_CLOSEST` | warn | PortWatch: the port can't run it exactly; the closest settings were used (not exact PortWatch, never ranked as one) |
 | `GPU_VENDOR_OVERRIDDEN` | warn | the graphics card maker came from the hidden test override (`--gpu-vendor`, `[dev] gpu_vendor`), not the machine |
+| `PORT_SWITCHES_SET` | warn | the run set some of the port's own switches (`launch --port-env`), named in the detail: the port did not run as it ships |
 | `FSR_UNAVAILABLE`, `XESS_UNAVAILABLE` | warn / info | as `DLSS_UNAVAILABLE`, for AMD's FidelityFX upscaler and Intel's XeSS files |
 | `T0_FALLBACK` | warn | no pin event; t0 = world entry + the path's pin offset |
 | `WARMUP_PASS` | warn | the run was a shader warm-up pass: discarded by design |
