@@ -68,7 +68,7 @@ fn warm_up_measured_and_one_more_launch_in_one_process_with_video_and_overlay() 
     });
     let mut req = RunRequest { short_run: false, layer_path: layer.to_string_lossy().into_owned(), game_path: game.to_string_lossy().into_owned(),
         preset_id: "series-x-default".into(), overrides: Overrides::new(), output_dir: d.join("out").to_string_lossy().into_owned(),
-        overlay: true, video: true, evidence_screenshot: true, warmup: WarmupMode::Only, advanced: AdvancedSettings::default() };
+        overlay: true, video: true, evidence_screenshot: true, warmup: WarmupMode::Only, advanced: AdvancedSettings::default(), port_env: Overrides::new() };
     assert_eq!(svc.check_shader_cache(&layer, &game, "series-x-default", &Overrides::new()).unwrap().state, CacheState::Cold);
     // launches 1 and 2: the warm-up pass, then the measured launch (run 13's shape)
     run(&svc, &req, "the --warmup-only run");

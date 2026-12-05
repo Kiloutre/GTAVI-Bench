@@ -174,6 +174,11 @@ pub struct LaunchArgs {
     /// Results folder (default: Documents\GTAVI-Bench)
     #[arg(long)]
     pub output: Option<String>,
+    /// A switch of the port's own for this run, as an environment variable with the port's prefix
+    /// (LONGROAD_..., DARNER_...; repeatable), set after the inherited ones are scrubbed: for
+    /// comparing a port's switches. Not saved; the report is flagged PORT_SWITCHES_SET
+    #[arg(long = "port-env", value_name = "KEY=VALUE")]
+    pub port_env: Vec<String>,
     /// Do not show the overlay on the game
     #[arg(long)]
     pub no_overlay: bool,
@@ -492,6 +497,8 @@ fn launch(svc: &dyn Service, a: LaunchArgs, out: &mut dyn Write) -> Result<i32, 
     let overrides = parse_sets(&a.set)?;
     // Presets are not changed per run: --set is refused here, before anything else is checked.
     svc.effective_settings(&preset, &overrides, None)?;
+    // the port's own switches for this run (checked against the port's prefix when the run starts)
+    let port_env = parse_sets(&a.port_env)?;
     let det = svc.detect_layer(Path::new(&layer))?;
     print_detection(out, &det)?;
     let g = svc.validate_game_folder(Path::new(&game))?;
@@ -501,6 +508,9 @@ fn launch(svc: &dyn Service, a: LaunchArgs, out: &mut dyn Write) -> Result<i32, 
     for s in &eff.settings {
         writeln!(out, "  {:24} {}{}{}", s.key, s.value, if s.overridden { format!(" (base {})", s.preset_value) } else { String::new() },
             if s.supported_by_layer { "" } else { "  [not applied by this port]" })?;
+    }
+    for (k, v) in &port_env {
+        writeln!(out, "  port switch {k}={v}  (this run only: the report is flagged PORT_SWITCHES_SET)")?;
     }
     let mut blockers = vec![];
     if det.support.level == SupportLevel::Unsupported {
@@ -574,7 +584,7 @@ fn launch(svc: &dyn Service, a: LaunchArgs, out: &mut dyn Write) -> Result<i32, 
         layer_path: layer, game_path: game, preset_id: preset, overrides, output_dir: output,
         overlay: !a.no_overlay, video: a.video || (!a.no_video && cfg.video),
         evidence_screenshot: !a.no_evidence_screenshot && cfg.evidence_screenshot, warmup, advanced,
-        short_run: a.short,
+        short_run: a.short, port_env,
     }, sink)?;
     writeln!(out, "run {} -> {}", h.run_id, h.run_folder)?;
     let r = rx.recv()?;

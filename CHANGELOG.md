@@ -6,6 +6,14 @@ and versions follow [Semantic Versioning](https://semver.org/). The version is s
 
 ## [Unreleased]
 
+### Added
+
+- `launch --port-env KEY=VALUE` (repeatable): a port's own switches for one run, so a port's developer can compare them on Bench's fixed shots. Only variables with the profile's prefix (`LONGROAD_...`, `DARNER_...`) and none the tool sets itself; they go through the port's `--set` where it has one (VIctory's `play` clears inherited switches), else its environment. Never saved. The run starts with a warning and the report flags `PORT_SWITCHES_SET` (warn), naming them: the port did not run as it ships.
+
+### Fixed
+
+- longroad with ray tracing on: the family's `{P}_BVH_BUILDER=1` is, in longroad, an early software builder its menu calls "slow, broken" that also reserves 3.2 GB up front, while longroad's real ray tracing is the card's own (`LONGROAD_HW_RT=1`, already set). The longroad variant now sets `BVH_BUILDER=0` and turns the stand-in ambient light off (`AMBIENT=0`), as longroad's own launcher does, so its RT runs measure what longroad actually runs. `ray_tracing=software` is refused for longroad with a message.
+
 ## [1.0.14] - 2026-12-05
 
 ### Changed

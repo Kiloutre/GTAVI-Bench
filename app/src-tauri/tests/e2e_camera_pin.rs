@@ -69,7 +69,7 @@ fn service(s: &Setup, defs: PathBuf, fault: Option<&str>) -> RealService {
 fn request(s: &Setup) -> RunRequest {
     RunRequest { short_run: false, layer_path: s.layer.to_string_lossy().into_owned(), game_path: s.game.to_string_lossy().into_owned(),
         preset_id: "series-x-default".into(), overrides: Overrides::new(), output_dir: s.d.join("out").to_string_lossy().into_owned(),
-        overlay: false, video: false, evidence_screenshot: true, warmup: WarmupMode::Proceed, advanced: AdvancedSettings::default() }
+        overlay: false, video: false, evidence_screenshot: true, warmup: WarmupMode::Proceed, advanced: AdvancedSettings::default(), port_env: Overrides::new() }
 }
 
 fn lines(p: &Path) -> Vec<Value> {

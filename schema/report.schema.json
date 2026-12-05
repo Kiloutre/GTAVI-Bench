@@ -2852,6 +2852,7 @@
                 "FOCUS_UNAVAILABLE",
                 "HOST_NOT_QUIET",
                 "GPU_VENDOR_OVERRIDDEN",
+                "PORT_SWITCHES_SET",
                 "FSR_UNAVAILABLE",
                 "XESS_UNAVAILABLE",
                 "NO_VALID_SHOTS"
