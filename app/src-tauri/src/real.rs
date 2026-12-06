@@ -62,6 +62,11 @@ pub struct TestOptions {
     /// Tests: the environment the play-cache places are read with (e.g. LOCALAPPDATA in a temp
     /// folder), used when `real_play_caches` is off.
     pub play_env: Option<std::collections::BTreeMap<String, String>>,
+    /// 1.0.23: Bench's own present capture (an ETW session, `[collectors] present_etw`) defaults to
+    /// "auto" only with this on ([`RealService::new`]); tests get `false` unless their config.toml
+    /// sets it (e2e_presents: "synthetic"), so a test suite run elevated never starts a real
+    /// session beside a real run (before 1.0.23 one stopped a real run's capture).
+    pub real_present_capture: bool,
 }
 
 /// What the PortWatch checks read from the machine: adapters (description, video memory MiB) and
@@ -107,7 +112,7 @@ impl Default for RealService {
 
 impl RealService {
     pub fn new() -> Self {
-        Self::with(platform::user_dir(), TestOptions { real_play_caches: true, ..TestOptions::default() })
+        Self::with(platform::user_dir(), TestOptions { real_play_caches: true, real_present_capture: true, ..TestOptions::default() })
     }
 
     /// The environment the profile's play-cache places are read with: the tool's own, or the
@@ -169,6 +174,10 @@ impl RealService {
                            "pretest_seconds": 12, "sample_interval_s": 1.0},
             "update": {"repo": "", "channel": "stable"},
         });
+        if !self.opts.real_present_capture {
+            // tests: no real ETW session unless the test's config.toml asks (see TestOptions)
+            cfg["collectors"]["present_etw"] = json!(false);
+        }
         let p = self.home.join("config.toml");
         if let Ok(text) = std::fs::read_to_string(&p) {
             // Notepad and PowerShell 5 write a UTF-8 BOM: never let it make the file silently ignored

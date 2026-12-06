@@ -58,6 +58,40 @@ pub fn frame_in_once(f: &(f64, f64), a: f64, b: f64, measured: &[(f64, f64)]) ->
     (a <= f.0 && f.0 < b) || (frame_in(f, a, b) && !measured.iter().any(|(x, y)| *x <= f.0 && f.0 < *y))
 }
 
+/// 1.0.23: the measured shots in which Bench's present events (the frame-time source) have fewer
+/// than 2 presents, in words for PRESENT_EVENTS_GAP; None when every shot has them. `frames`: the
+/// present events as (present time, ms); `windows`: (shot id, start, end) of the measured shots.
+/// A 1.0.22 MiniVI run had 11 presents, all 10 s before its first shot (its session was stopped
+/// from outside), and the warning said only "1 of 11 presents could not be followed".
+pub fn present_shortfall(frames: &[(f64, f64)], windows: &[(String, f64, f64)]) -> Option<String> {
+    let mw: Vec<(f64, f64)> = windows.iter().map(|(_, a, b)| (*a, *b)).collect();
+    let counts: Vec<(&str, usize)> = windows.iter()
+        .map(|(id, a, b)| (id.as_str(), frames.iter().filter(|f| frame_in_once(f, *a, *b, &mw)).count())).collect();
+    let empty: Vec<&str> = counts.iter().filter(|(_, n)| *n < 2).map(|(id, _)| *id).collect();
+    if empty.is_empty() {
+        return None;
+    }
+    let inside: usize = counts.iter().map(|(_, n)| n).sum();
+    let measured_s: f64 = mw.iter().map(|(a, b)| (b - a).max(0.0)).sum();
+    let last = frames.iter().map(|f| f.0).fold(f64::NEG_INFINITY, f64::max);
+    let end = mw.iter().map(|w| w.1).fold(f64::NEG_INFINITY, f64::max);
+    let stopped = if frames.is_empty() {
+        "the capture recorded no present at all".to_string()
+    } else if last < end {
+        format!("the capture's {} presents end {:.0} s before the last measured shot ended (its event session probably stopped early: \
+                 another GTAVI-Bench run, or Bench's own test suite, on this PC at the same time ends it)", frames.len(), end - last)
+    } else {
+        format!("the capture recorded {} presents in all", frames.len())
+    };
+    let what = if empty.len() == windows.len() {
+        format!("got almost nothing for the measured shots: {inside} presents in {measured_s:.0} s of measured shots")
+    } else {
+        format!("has no frame in {} of {} measured shots ({})", empty.len(), windows.len(), empty.join(", "))
+    };
+    Some(format!("{PRESENT_EVENTS_WORDS} (Bench's per-frame times) {what}; {stopped}. Those shots use the port's own averages instead \
+                  (approximate, FRAMES_FROM_SUMMARY); the run and every shot's numbers are kept"))
+}
+
 /// A report document. It is kept as JSON (its schema is the contract); see `schema/report.schema.json`.
 pub type Report = Value;
 
@@ -1514,9 +1548,21 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
     // 1.0.19: Bench's own present capture measured with a gap (lost events, presents it could not
     // trace): its frames are kept, the gap is a warning with its reason
-    if let Some(w) = run.meta.pointer("/external_tools/present_etw").filter(|e| e["status"].as_str() == Some("measured"))
-        .and_then(|e| e["warning"].as_str()).filter(|w| !w.is_empty()) {
-        flags.add(FLAG_PRESENT_EVENTS_GAP, "warn", format!("{PRESENT_EVENTS_WORDS} (per-frame times) measured with a gap: {w}"), None);
+    let tracker_gap = run.meta.pointer("/external_tools/present_etw").filter(|e| e["status"].as_str() == Some("measured"))
+        .and_then(|e| e["warning"].as_str()).filter(|w| !w.is_empty()).map(String::from);
+    // 1.0.23: Bench's present events are the frame-time source but some or all measured shots have
+    // none of them (the session ended early, e.g. stopped from outside): said in plain words, with
+    // the shots that use the port's averages instead; nothing is dropped
+    let shortfall = if run.frames_by.as_deref() == Some(crate::runfolder::FRAMES_BY_ETW) {
+        present_shortfall(run.frames.as_deref().unwrap_or(&[]), &measured_windows)
+    } else {
+        None
+    };
+    match (shortfall, tracker_gap) {
+        (Some(s), Some(w)) => flags.add(FLAG_PRESENT_EVENTS_GAP, "warn", format!("{s}; the capture also says: {w}"), None),
+        (Some(s), None) => flags.add(FLAG_PRESENT_EVENTS_GAP, "warn", s, None),
+        (None, Some(w)) => flags.add(FLAG_PRESENT_EVENTS_GAP, "warn", format!("{PRESENT_EVENTS_WORDS} (per-frame times) measured with a gap: {w}"), None),
+        (None, None) => {}
     }
     // 1.0.19: the camera (or the clock) not fully put back in the game after the run
     if let Some(e) = run.events.iter().rev().find(|e| e.get("event").and_then(|v| v.as_str()) == Some("camera-restore") && e["ok"] == json!(false)) {
@@ -1841,8 +1887,14 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             // 1.0.19: the per-frame log has no row in this shot (empty, or it stopped mid-run): its
             // numbers come from the port's summary lines, said on the card, in the app and the HTML
             if from_summary {
-                let what = if run.summary_from_stats { "its stats-line averages (one every few seconds)" } else { "its per-second summaries" };
-                flags.add("FRAMES_FROM_SUMMARY", "warn", format!("the port's per-frame log has no frame in these shots (the log is empty or stopped before them), so their frame times come from {what}: approximate; the run's pooled frame times count only the shots with per-frame data"), Some(id));
+                let what = if run.summary_from_stats { "the port's stats-line averages (one every few seconds)" } else { "the port's per-second summaries" };
+                // 1.0.23: say whose per-frame data is missing (Bench's present events, or the port's log)
+                let missing = match run.frames_by.as_deref() {
+                    Some(crate::runfolder::FRAMES_BY_ETW) => "Bench's present events (its per-frame times) have no frame in these shots (the capture is empty there or stopped before them)",
+                    Some(_) => "the per-frame times (PresentMon's presents) have no frame in these shots",
+                    None => "the port's per-frame log has no frame in these shots (the log is empty or stopped before them)",
+                };
+                flags.add("FRAMES_FROM_SUMMARY", "warn", format!("{missing}, so their frame times come from {what}: approximate; the run's pooled frame times count only the shots with per-frame data"), Some(id));
                 sf.push("FRAMES_FROM_SUMMARY");
             }
             if ft.frames == 0 {
@@ -2821,6 +2873,42 @@ mod capture_start_tests {
         assert_eq!(crate::presents::fill_capture_start(pres.clone(), &[]), (pres.clone(), 0));
         // loading frames long before the capture stay out
         assert_eq!(crate::presents::fill_capture_start(pres.clone(), &[(5.0, 16.0)]), (pres, 0));
+    }
+}
+
+#[cfg(test)]
+mod present_shortfall_tests {
+    use super::*;
+
+    fn shots() -> Vec<(String, f64, f64)> {
+        vec![("a".into(), 100.0, 116.0), ("b".into(), 130.0, 146.0), ("c".into(), 160.0, 176.0)]
+    }
+
+    /// presents every 50 ms from `from` to `to`
+    fn presents(from: f64, to: f64) -> Vec<(f64, f64)> {
+        (0..).map(|i| from + i as f64 * 0.05).take_while(|t| *t < to).map(|t| (t, 50.0)).collect()
+    }
+
+    #[test]
+    fn every_shot_covered_is_no_shortfall() {
+        assert_eq!(present_shortfall(&presents(90.0, 180.0), &shots()), None);
+    }
+
+    #[test]
+    fn a_capture_that_ends_before_the_shots_says_almost_nothing() {
+        // the 1.0.22 MiniVI run: 11 presents, all before the first shot
+        let w = present_shortfall(&presents(89.2, 89.72), &shots()).expect("a shortfall");
+        assert!(w.contains("got almost nothing for the measured shots: 0 presents in 48 s") && w.contains("11 presents end 86 s before"), "{w}");
+        assert!(w.contains("use the port's own averages") && w.contains("kept"), "{w}");
+        let none = present_shortfall(&[], &shots()).expect("a shortfall");
+        assert!(none.contains("no present at all"), "{none}");
+    }
+
+    #[test]
+    fn a_capture_that_stops_mid_run_names_the_shots() {
+        // the 1.0.21 ReVIctory run: the presents stopped before its last shot
+        let w = present_shortfall(&presents(90.0, 150.0), &shots()).expect("a shortfall");
+        assert!(w.contains("has no frame in 1 of 3 measured shots (c)") && w.contains("end 26 s before"), "{w}");
     }
 }
 

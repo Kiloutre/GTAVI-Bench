@@ -549,6 +549,49 @@ fn a_per_frame_log_that_stops_early_and_bad_rows_are_warnings_with_numbers() {
     assert_eq!(first_seg["frame_time"]["method"], "exact_per_frame");
 }
 
+/// 1.0.23: Bench's present events as the frame-time source, ended before the first measured shot
+/// (a 1.0.22 MiniVI run: its event session was stopped from outside). PRESENT_EVENTS_GAP says in
+/// plain words that the measured shots got almost nothing and that they use the port's averages;
+/// FRAMES_FROM_SUMMARY names Bench's present events; summary.md's frame-time and measured lines say
+/// what the shots really used. Every shot keeps its numbers.
+#[test]
+fn present_events_that_end_before_the_shots_are_said_in_plain_words() {
+    let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
+    let sc = defs::load_scenario("indoor", &fixture).unwrap();
+    let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
+    let preset = defs::load_preset(sc.data["preset"].as_str().unwrap(), &fixture).unwrap();
+    let opt = BuildOptions { generated_at: Some(1767225600.0), ..Default::default() };
+    let mut run = runfolder::load(&golden("synthetic-run"), true).unwrap();
+    let frames = run.frames.clone().unwrap();
+    let (first, last) = (frames[0].0, frames[frames.len() - 1].0);
+    run.summary_lines = Some((1..=((last - first) as i64)).map(|i| stats::SummaryLine { t_end: first + i as f64, span_s: 1.0, frames: 60,
+        median_ms: 16.0, p95_ms: 17.0, p99_ms: 18.0, longest_ms: 20.0, over_50: 0, over_100: 0, marks_elsewhere: false }).collect());
+    let before = report::build(&run, &sc, &path, &preset, &fixture, &opt).unwrap();
+    let first_seg = before["segments"].as_array().unwrap().iter().find(|s| s["measured"] == true).unwrap().clone();
+    let t0 = run.markers.iter().find(|m| m["event"] == "t0").and_then(|m| m["t"].as_f64()).unwrap();
+    let cut = t0 + first_seg["start_s"].as_f64().unwrap();
+    // the present events: Bench's own capture, ended just before the first measured shot
+    run.frames = Some(frames.into_iter().filter(|f| f.0 < cut - 0.5).collect());
+    assert!(!run.frames.as_ref().unwrap().is_empty());
+    run.frames_by = Some(runfolder::FRAMES_BY_ETW.into());
+    run.meta["external_tools"]["present_etw"] = json!({"status": "measured", "warning": "1 of 11 presents (9.1 %, more than 5 %) could not be followed to the screen or a drop"});
+    let r = report::build(&run, &sc, &path, &preset, &fixture, &opt).unwrap();
+    assert_eq!(report::validate(&r), Vec::<String>::new());
+    let flag = |code: &str| r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == code).cloned();
+    let gap = flag("PRESENT_EVENTS_GAP").expect("PRESENT_EVENTS_GAP");
+    assert_eq!(gap["severity"], "warn");
+    let g = gap["detail"].as_str().unwrap();
+    assert!(g.contains("got almost nothing for the measured shots: 0 presents") && g.contains("before the last measured shot ended")
+        && g.contains("use the port's own averages") && g.contains("1 of 11 presents"), "{g}");
+    let fs = flag("FRAMES_FROM_SUMMARY").expect("FRAMES_FROM_SUMMARY");
+    assert!(fs["detail"].as_str().unwrap().starts_with("Bench's present events"), "{fs}");
+    assert!(r["shots"].as_array().unwrap().iter().all(|s| s["valid"] == true && !s["frame_time"]["median_ms"].is_null()), "every shot measured");
+    let md = summarize::summarize(&r);
+    let line = md.lines().find(|l| l.starts_with("- Frame times:")).unwrap();
+    assert!(line.starts_with("- Frame times: the port's own averages for every shot (approximate)"), "{md}");
+    assert!(md.contains("shots have frame times (0 per frame,"), "{md}");
+}
+
 /// 1.0.19: a gap in Bench's own present capture and a camera not fully put back after the run are
 /// warnings with their reasons (PRESENT_EVENTS_GAP, CAMERA_NOT_RESTORED); no shot loses its numbers.
 #[test]

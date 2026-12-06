@@ -79,7 +79,18 @@ def summarize(r: dict) -> str:
                f"{'graceful' if run['exit']['graceful'] else 'NOT graceful' if run['exit']['graceful'] is False else 'unknown'}"
                f" ({_f(run['exit']['graceful_s'])} s)")
     src = r["frame_time_source"]
-    out.append(f"- Frame times: {src['kind']} ({'exact' if src['exact'] else 'approximate'})")
+    # 1.0.23 (as bench-core's summarize.rs): say what the shots really used; shots flagged
+    # FRAMES_FROM_SUMMARY took the port's averages because the per-frame source had no frame there
+    words = f"{src['kind']} ({'exact' if src['exact'] else 'approximate'})"
+    avg = [s["id"] for s in r.get("shots", []) if "FRAMES_FROM_SUMMARY" in (s.get("flags") or [])]
+    if not avg:
+        out.append(f"- Frame times: {words}")
+    elif len(avg) >= len(r.get("shots", [])):
+        out.append("- Frame times: the port's own averages for every shot (approximate); the per-frame source, "
+                   f"{words}, had no frame in the measured shots (FRAMES_FROM_SUMMARY)")
+    else:
+        out.append(f"- Frame times: {words}, except {len(avg)} of {len(r['shots'])} shots, which use the port's own "
+                   f"averages (approximate, FRAMES_FROM_SUMMARY): {', '.join(avg)}")
     fg = r["run_summary"].get("framegen", r["run_summary"].get("frame_generation"))
     if fg and fg["rendered_frames"] is not None and fg["displayed_frames"] is not None:
         out.append(f"- Framegen (measured windows): {fg['rendered_frames']} rendered, {fg['displayed_frames']} displayed, "
@@ -89,7 +100,10 @@ def summarize(r: dict) -> str:
     missing = [s["id"] for s in r.get("shots", []) if (s.get("frame_time") or {}).get("median_ms") is None]
     n_shots = len(r.get("shots", []))
     tail = f"; not measured (no frame times): {', '.join(missing)}" if missing else ""
-    out.append(f"- Measured: {n_shots - len(missing)} of {n_shots} shots have frame times{tail}")
+    have = n_shots - len(missing)
+    n_avg = min(len(avg), have)
+    how = f" ({have - n_avg} per frame, {n_avg} from the port's averages, approximate)" if n_avg else ""
+    out.append(f"- Measured: {have} of {n_shots} shots have frame times{how}{tail}")
     out.append(f"- Warnings and notes ({len(v['flags'])}):" if v["flags"] else "- Warnings: none")
     for f in v["flags"]:
         seg = f" [{', '.join(f['segments'])}]" if f.get("segments") else ""
