@@ -4,6 +4,12 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [1.0.25] - 2026-12-06
+
+**Not run in game.** Covered by unit tests and end-to-end tests with the test game.
+
+- **Removed: the commit guard.** From 1.0.22 to 1.0.24 Bench ended the port when the PC's free memory fell under 1 GiB (`[memory] commit_floor_mib`). Bench no longer ends a port for that; the key is ignored, and a config.toml that still sets it loads as before. The memory measurements and the memory figures in the reports are unchanged. Run folders made by 1.0.22 to 1.0.24 that hold such a stop still open and regenerate; their stored warning (`COMMIT_GUARD_STOP`) is shown as it was written.
+
 ## [1.0.24] - 2026-12-06
 
 **Unverified in game: nothing in this version has been run in game.** Covered by unit tests and by end-to-end tests with a test game that crashes on its first start.

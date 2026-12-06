@@ -10237,7 +10237,7 @@
      "ray_tracing": "no switch: larp's ray tracing fields are untested and have no variable; left to the title (SETTINGS_UNCONTROLLED)",
      "intro": "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game",
      "shader_heap": "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play",
-     "shader_heap_seen": "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)",
+     "shader_heap_seen": "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven)",
      "shader_heap_tool": "with `larp nv-profile` on larp versions that have it (run once as administrator)",
      "window": "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle",
      "cache": "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"

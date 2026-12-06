@@ -9,7 +9,7 @@
 //! starts it once more and the run carries on (same plan, same settings, the cache and port home as
 //! the first start left them). Once per run, no timing or threshold: "one more try".
 //!
-//! Never a relaunch after the user's Stop or Cancel, the commit guard's stop, a process closed from
+//! Never a relaunch after the user's Stop or Cancel, a process closed from
 //! outside (a terminate exit code with no crash evidence), a clean exit, Bench's own close, the
 //! watchdog, or a crash once the world was reached. A run that passes on its second start is a
 //! normal measured run with the warning [`FLAG`] (owner's rule: Bench warns, it never invalidates).
@@ -40,8 +40,6 @@ pub enum Ending {
     Crashed,
     /// The user's Stop or Cancel.
     Cancelled,
-    /// The commit guard ended the port's Job.
-    GuardStopped,
     /// Ended from outside or by the user (a terminate exit code, no crash evidence).
     ClosedFromOutside,
     /// The port closed by itself with exit code 0.
@@ -52,13 +50,11 @@ pub enum Ending {
     OtherExit,
 }
 
-/// How the port's process ended: the user's stop and the guard's stop come first (a crash exit code
-/// they leave behind is theirs, not the port's), then the crash evidence, then the exit code.
-pub fn classify(cancelled: bool, guard_stopped: bool, bench_closed: bool, crashed: bool, exit_code: Option<u32>) -> Ending {
+/// How the port's process ended: the user's stop and Bench's own close come first (a crash exit
+/// code they leave behind is theirs, not the port's), then the crash evidence, then the exit code.
+pub fn classify(cancelled: bool, bench_closed: bool, crashed: bool, exit_code: Option<u32>) -> Ending {
     if cancelled {
         Ending::Cancelled
-    } else if guard_stopped {
-        Ending::GuardStopped
     } else if bench_closed {
         Ending::BenchClosed
     } else if crashed {
@@ -91,7 +87,6 @@ pub fn decide(f: &Facts) -> Result<(), &'static str> {
     if f.ending != Ending::Crashed {
         return Err(match f.ending {
             Ending::Cancelled => "the run was stopped",
-            Ending::GuardStopped => "the commit guard ended the port",
             Ending::ClosedFromOutside => "the port was closed from outside, not a crash",
             Ending::CleanExit => "the port closed by itself (exit code 0), not a crash",
             Ending::BenchClosed => "Bench closed the port",
@@ -185,8 +180,8 @@ mod tests {
     }
 
     #[test]
-    fn stop_guard_outside_clean_exit_and_benchs_close_never_relaunch() {
-        for e in [Ending::Cancelled, Ending::GuardStopped, Ending::ClosedFromOutside, Ending::CleanExit, Ending::BenchClosed, Ending::OtherExit] {
+    fn stop_outside_clean_exit_and_benchs_close_never_relaunch() {
+        for e in [Ending::Cancelled, Ending::ClosedFromOutside, Ending::CleanExit, Ending::BenchClosed, Ending::OtherExit] {
             assert!(decide(&facts(e)).is_err(), "{e:?}");
         }
     }
@@ -199,15 +194,14 @@ mod tests {
     }
 
     #[test]
-    fn the_users_stop_and_the_guard_win_over_a_crash_exit_code() {
-        assert_eq!(classify(true, false, false, true, Some(0xC000_0005)), Ending::Cancelled);
-        assert_eq!(classify(false, true, false, true, Some(0xC000_0005)), Ending::GuardStopped);
-        assert_eq!(classify(false, false, true, true, Some(0xC000_0005)), Ending::BenchClosed);
-        assert_eq!(classify(false, false, false, true, Some(0xC000_0005)), Ending::Crashed);
-        assert_eq!(classify(false, false, false, false, Some(0xFFFF_FFFF)), Ending::ClosedFromOutside);
-        assert_eq!(classify(false, false, false, false, Some(0)), Ending::CleanExit);
-        assert_eq!(classify(false, false, false, false, Some(1)), Ending::OtherExit);
-        assert_eq!(classify(false, false, false, false, None), Ending::OtherExit);
+    fn the_users_stop_and_benchs_close_win_over_a_crash_exit_code() {
+        assert_eq!(classify(true, false, true, Some(0xC000_0005)), Ending::Cancelled);
+        assert_eq!(classify(false, true, true, Some(0xC000_0005)), Ending::BenchClosed);
+        assert_eq!(classify(false, false, true, Some(0xC000_0005)), Ending::Crashed);
+        assert_eq!(classify(false, false, false, Some(0xFFFF_FFFF)), Ending::ClosedFromOutside);
+        assert_eq!(classify(false, false, false, Some(0)), Ending::CleanExit);
+        assert_eq!(classify(false, false, false, Some(1)), Ending::OtherExit);
+        assert_eq!(classify(false, false, false, None), Ending::OtherExit);
     }
 
     #[test]

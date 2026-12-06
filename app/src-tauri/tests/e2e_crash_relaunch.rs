@@ -74,8 +74,13 @@ fn events<'a>(c: &'a Case, name: &str) -> Vec<&'a Value> {
 #[test]
 fn a_crash_before_the_world_on_the_first_start_is_followed_by_one_more_start() {
     let tmp = tempfile::tempdir().unwrap();
-    let c = run_case(tmp.path(), "crash_starts = 1\n", "", false);
+    // 1.0.25: a config.toml from 1.0.22 to 1.0.24 that still sets the removed memory floor loads
+    // with no error and no warning, and the key does nothing
+    let c = run_case(tmp.path(), "crash_starts = 1\n", "[memory]\ncommit_floor_mib = 8192\n", false);
     assert_eq!(c.run.status, RunStatus::Completed, "{:?}", c.run);
+    assert!(c.events.iter().all(|e| !e["event"].as_str().unwrap_or("").starts_with("commit-guard")), "no memory stop any more");
+    assert!(!c.run.flags.iter().any(|f| f == "COMMIT_GUARD_STOP") && !c.warned.iter().any(|w| w.contains("commit_floor_mib") || w.contains("config.toml")),
+            "{:?} {:?}", c.run.flags, c.warned);
     // one run folder, the first start's files kept in data/attempt-1 (never deleted)
     assert!(!c.dir.with_file_name(format!("{}-2", c.dir.file_name().unwrap().to_string_lossy())).exists(), "no second run folder");
     let first = c.raw.join("attempt-1");

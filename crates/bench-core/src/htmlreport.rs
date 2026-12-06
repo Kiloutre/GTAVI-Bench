@@ -386,7 +386,7 @@ fn loading_html(rep: &Value) -> String {
 
 fn memory_html(rep: &Value) -> String {
     let mut h = memory_table(rep, &rep["run_summary"]["memory"], "");
-    // 1.0.23: a run the commit guard ended: the game process from the launch to the stop as well
+    // an old (1.0.23/1.0.24) run Bench stopped on low memory: the stored memory up to the stop as well
     if let Some(m) = rep.pointer("/run/commit_guard/memory").filter(|m| m.is_object()) {
         h += &memory_table(rep, m, "from the launch to Bench's stop");
     }
@@ -524,7 +524,7 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
         }
         h += "</ul>";
     }
-    // 1.0.23: the commit guard ended the port: its reason in the words the run printed (a warning)
+    // an old (1.0.23/1.0.24) run Bench stopped on low memory: its stored reason as it is (a warning)
     if let Some(t) = rep.pointer("/run/commit_guard/text").and_then(Value::as_str) {
         h += &format!("<h3 class=amber>Stopped by Bench to keep the PC from running out of memory</h3><p class=amber>{} ({})</p>",
             esc(t), crate::report::FLAG_COMMIT_GUARD_STOP);

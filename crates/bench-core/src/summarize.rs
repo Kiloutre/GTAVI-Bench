@@ -127,8 +127,8 @@ pub fn summarize(r: &Value) -> String {
         out.push("> **WARM-UP PASS: these results are discarded by design; do not compare them.**".into());
         out.push(String::new());
     }
-    // 1.0.23: the commit guard ended the port: said first, in the words the run printed, with the
-    // game process's memory up to the stop (a warning, not a verdict)
+    // an old (1.0.23/1.0.24) run Bench stopped on low memory: its stored reason first, with the
+    // game process's memory up to the stop (read side only; no run makes it since 1.0.25)
     if let Some(g) = run.get("commit_guard").filter(|g| g.is_object()) {
         out.push(format!("> **{}**", py_str(&g["text"])));
         let m = &g["memory"];

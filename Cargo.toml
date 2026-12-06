@@ -4,7 +4,7 @@ resolver = "2"
 members = ["crates/bench-core", "crates/bench-win", "app/src-tauri"]
 
 [workspace.package]
-version = "1.0.24"
+version = "1.0.25"
 
 # Disk use (owner, 2026-12-04: the shared target folder reached 84 GB in five hours). Every worktree
 # builds its own copy of each test executable (a path dependency's hash includes its path), and with

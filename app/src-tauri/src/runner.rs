@@ -1624,10 +1624,6 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
     } else if closed_for_memory {
         format!("The test failed: Windows ran out of memory (the commit limit was reached), so the tool closed the game to keep running ({}).",
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
-    } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
-        // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict: the shots measured keep their numbers)
-        format!("{r} {} of {} shots measured.", o.shots_valid, o.shots_total)
     } else if o.ok {
         // 1.0.19: measured, never "valid" (a shot counts as measured when it has frame times)
         format!("Done: {} of {} shots measured.{}", o.shots_valid, o.shots_total, report_problems_note(&o.report_problems))
@@ -3798,23 +3794,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                  "env": lp.env.iter().map(|(k, v)| (k.clone(), json!(rel.apply(v)))).collect::<serde_json::Map<_, _>>(),
                  "settings_file": settings_entries, "cwd": spec.cwd.as_ref().map(|c| rel.apply(&c.to_string_lossy())),
                  "scrubbed_env_prefixes": extras.scrub_env, "priority": "below-normal", "preload_cap": ctx.preload_cap.record()}));
-    // 1.0.22: the commit guard. When the PC's free system commit stays under the floor, the port's
-    // Job is ended before Windows runs out (larp run of 2026-12-06: 26 -> 61 GB of private commit in
-    // three minutes, 0.2 GB left); the run says why. Nothing before Run refuses a run for it.
-    let mut commit_guard = match bench_win::commitguard::floor_from_config(&ctx.cfg) {
-        None => {
-            ev.ev(json!({"event": "commit-guard", "on": false, "why": "[memory] commit_floor_mib = 0"}));
-            None
-        }
-        Some(floor) => {
-            let ev2 = ev.clone();
-            let g = bench_win::commitguard::JobRef::of(&proc).ok_or_else(|| "the port's Job could not be shared with the guard".to_string())
-                .and_then(|job| bench_win::commitguard::CommitGuard::start(floor, job, move |s| { ev2.ev(s.record()); }).map_err(|e| e.to_string()));
-            ev.ev(json!({"event": "commit-guard", "on": g.is_ok(), "floor_mib": floor >> 20, "error": g.as_ref().err(),
-                         "rule": "free system commit under the floor on two samples in a row (at most 1.5 s apart, the commit limit not grown): the port's Job is ended"}));
-            g.ok()
-        }
-    };
 
     let mute_stop = Arc::new(AtomicBool::new(false));
     let mute_state = Arc::new(Mutex::new((0usize, 0u64, None::<String>)));
@@ -5876,10 +5855,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     // 1.0.24: how the port ended when it ended by itself (decides one more start, bench_core::relaunch)
     let mut attempt_end: Option<AttemptEnd> = None;
     let body = body.map_err(|e| {
-        // 1.0.22: the commit guard ended the port (its record waits a moment for the port to be gone)
-        if let Some(s) = commit_guard.as_ref().and_then(|g| g.outcome(Duration::from_secs(15))) {
-            return s.message();
-        }
         // the process ended on its own: a crash (NTSTATUS exit code or an "unhandled exception" line) is said so
         if !e.contains("process exited") && !e.contains("(the process exited)") {
             return e;
@@ -5892,7 +5867,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         };
         let mut end = |crashed: bool, code: Option<u32>, crash: bench_core::relaunch::FirstCrash, record: &Value| {
             attempt_end = Some(AttemptEnd {
-                ending: bench_core::relaunch::classify(cancelled(), false, false, crashed, code),
+                ending: bench_core::relaunch::classify(cancelled(), false, crashed, code),
                 world_reached: world_t.is_some(),
                 crash: bench_core::relaunch::FirstCrash { cache_was_empty, log: first_log.clone(), ..crash },
                 record: record.clone(),
@@ -5929,9 +5904,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         failure = Some(e.clone());
         ev.ev(json!({"event": "failed", "reason": e}));
         pr.warnings.push(e);
-    } else if let Some(s) = commit_guard.as_ref().and_then(|g| g.outcome(Duration::from_secs(15))) {
-        // the guard ended the port after the measured part: the shots stand, the stop is a warning
-        pr.warnings.push(s.message());
     }
     if t0.is_none() && failure.as_deref().is_some_and(|f| f.starts_with(CAMERA_NOT_PINNED)) {
         // nothing was measured: this t0 only places the path for the report, in which every shot
@@ -6173,8 +6145,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     closing!("asking the game to close");
     // bounded inside: the close request, `close_graceful_s`, then the process is stopped
     let close = winproc::close_gracefully_with(&proc, Duration::from_secs_f64(f(&tmo, "close_graceful_s")), close_method);
-    // the commit guard watches until the port is closed (its record, if it fired, is in events.jsonl)
-    let guard_stopped = commit_guard.take().and_then(|g| g.finish()).is_some();
     // the overlay showed the final message until the game closed
     if let Some(o) = pr.overlay.take() {
         closing!("closing the overlay");
@@ -6390,9 +6360,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             ev.ev(json!({"event": "segment-columns", "skipped": format!("the run folder did not load: {e}")}));
         }
     }
-    // a port the commit guard ended before the path started still gets its report (1.0.23): the
-    // shots are "not measured", the reason and the memory up to the stop are in it
-    if t0.is_none() && !guard_stopped {
+    if t0.is_none() {
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }

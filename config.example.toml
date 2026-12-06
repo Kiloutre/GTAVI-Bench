@@ -99,12 +99,6 @@ enabled = false               # true: after the fixed shots, hold candidate pose
 # preload_max_s = 1800        # RETIRED: read and ignored. The port's preload and the pre-launch commands have no time limit
 #                             # (shader warm-up never gives up: it ends when it is done, when the game exits, or on Cancel)
 
-[memory]                      # the commit guard (1.0.22, docs/DESIGN.md, "Commit guard")
-# commit_floor_mib = 1024     # while a port runs, free system commit (memory plus page file Windows can still promise) under this
-#                             # on two samples in a row (at most 1.5 s apart, the commit limit not growing) ends the port's
-#                             # processes before the PC runs out; the run says why (warning COMMIT_GUARD_STOP). 0: off.
-#                             # Nothing before Run refuses a run for it
-
 [launch]                      # a second start after an early crash (1.0.24, docs/DESIGN.md, "Second start after an early crash")
 # relaunch_after_early_crash = true   # a port that crashes before the game world on its first start is started once more,
 #                             # once per run, in the same run folder (the first start's files stay in data\attempt-1);
