@@ -554,24 +554,40 @@ pub struct ToolFound {
     pub how: String,
 }
 
-/// The user's PresentMon: the configured path (an exe, or a folder holding one), else an exe on
-/// PATH whose name starts with "PresentMon" (PresentMon.exe, PresentMon-2.3.0-x64.exe...).
-/// Never downloaded or bundled. Err: why it is not available.
+/// Why PresentMon is not used when no path is set (1.0.27): a plain fact, nothing to fix.
+pub const PRESENTMON_NOT_SET: &str = "no path set in config.toml ([collectors] presentmon_path); Bench measures the presents itself";
+
+/// The user's PresentMon, only from the configured path (an exe, or a folder holding one whose
+/// name starts with "PresentMon": PresentMon.exe, PresentMon-2.3.0-x64.exe...). Since 1.0.27 PATH is
+/// not searched: Bench's own present capture measures the same presents with the same rights
+/// (administrator or Performance Log Users), so PresentMon is only an opt-in alternative.
+/// Never downloaded or bundled. Err: why it is not used.
 pub fn find_presentmon(configured: &str) -> std::result::Result<ToolFound, String> {
+    if configured.trim().trim_matches('"').is_empty() {
+        return Err(PRESENTMON_NOT_SET.to_string());
+    }
     find_tool(configured, "PresentMon", &|n: &str| { let n = n.to_ascii_lowercase(); n.starts_with("presentmon") && n.ends_with(".exe") }, &[])
 }
 
 /// The user's nvidia-smi: the configured path, else PATH, else the driver's own copies
-/// (`%SystemRoot%\System32`, `%ProgramFiles%\NVIDIA Corporation\NVSMI`). Never bundled.
+/// (`%SystemRoot%\System32`, `%ProgramFiles%\NVIDIA Corporation\NVSMI`). Never bundled. Without a
+/// configured path the search runs once per Bench process (1.0.27; it ran at every start).
 pub fn find_nvidia_smi(configured: &str) -> std::result::Result<ToolFound, String> {
-    let mut extra = vec![];
-    if let Some(r) = std::env::var_os("SystemRoot") {
-        extra.push(PathBuf::from(r).join("System32"));
+    static FOUND: std::sync::OnceLock<std::result::Result<ToolFound, String>> = std::sync::OnceLock::new();
+    let search = || {
+        let mut extra = vec![];
+        if let Some(r) = std::env::var_os("SystemRoot") {
+            extra.push(PathBuf::from(r).join("System32"));
+        }
+        if let Some(p) = std::env::var_os("ProgramFiles") {
+            extra.push(PathBuf::from(p).join("NVIDIA Corporation").join("NVSMI"));
+        }
+        find_tool(configured, "nvidia-smi", &|n: &str| n.eq_ignore_ascii_case("nvidia-smi.exe"), &extra)
+    };
+    if !configured.trim().trim_matches('"').is_empty() {
+        return search();
     }
-    if let Some(p) = std::env::var_os("ProgramFiles") {
-        extra.push(PathBuf::from(p).join("NVIDIA Corporation").join("NVSMI"));
-    }
-    find_tool(configured, "nvidia-smi", &|n: &str| n.eq_ignore_ascii_case("nvidia-smi.exe"), &extra)
+    FOUND.get_or_init(search).clone()
 }
 
 fn find_tool(configured: &str, label: &str, matches: &dyn Fn(&str) -> bool, extra_dirs: &[PathBuf]) -> std::result::Result<ToolFound, String> {
@@ -664,6 +680,21 @@ mod tests {
         // the machine's own disks: the system volume sits on some physical disk
         let l = disk_letters();
         assert!(l.values().any(|v| v.iter().any(|d| std::path::Path::new(&format!("{d}/Windows")).is_dir())), "{l:?}");
+    }
+
+    #[test]
+    fn presentmon_is_used_only_from_a_configured_path() {
+        // no path set: not searched on PATH, a plain reason (1.0.27)
+        assert_eq!(find_presentmon(""), Err(PRESENTMON_NOT_SET.to_string()));
+        assert_eq!(find_presentmon("  \"\" "), Err(PRESENTMON_NOT_SET.to_string()));
+        // a configured folder holding one: found there
+        let d = std::env::temp_dir().join(format!("gtavi-bench-pm-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("PresentMon-2.3.0-x64.exe"), b"MZ").unwrap();
+        let f = find_presentmon(&d.to_string_lossy()).unwrap();
+        assert_eq!((f.how.as_str(), f.path.file_name().unwrap().to_string_lossy().into_owned()), ("config", "PresentMon-2.3.0-x64.exe".to_string()));
+        assert!(find_presentmon(&d.join("missing").to_string_lossy()).unwrap_err().contains("configured PresentMon path"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

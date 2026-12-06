@@ -194,7 +194,11 @@ pub fn summarize(r: &Value) -> String {
     } else { String::new() };
     out.push(format!("{}{}", settings_line(eff, &st["resolved"]), custom));
     let l = &prov["layer"];
-    let gpu = prov["machine"].get("gpu").filter(|g| truthy(g)).map(py_str).unwrap_or_else(|| "n/a".into());
+    // the port's adapter line, else the PC's first GPU (1.0.27: larp prints no adapter line and the
+    // summary said "GPU n/a" though system.json named the card)
+    let gpu = prov["machine"].get("gpu").filter(|g| truthy(g)).map(py_str)
+        .or_else(|| r.pointer("/system/gpus/0/model").filter(|g| truthy(g)).map(py_str))
+        .unwrap_or_else(|| "n/a".into());
     out.push(format!("- Port profile {} ({}), exe {}, commit {}; game build {} exe {}; GPU {}", py_str(&l["profile"]["id"]), py_str(&l["profile"]["status"]),
         sh12(&l["exe_sha256"]), if truthy(&l["commit"]) { py_str(&l["commit"]) } else { "unknown".into() }, py_str(&prov["game"]["build"]),
         sh12(&prov["game"]["exe_sha256"]), gpu));
@@ -232,7 +236,14 @@ pub fn summarize(r: &Value) -> String {
         let e = &pc["present_etw"];
         let src = if pc["displayed_source"].is_null() { "not measured".to_string() } else { py_str(&pc["displayed_source"]) };
         let why = |t: &Value| if t["reason"].is_null() { py_str(&t["status"]) } else { format!("{} ({})", py_str(&t["status"]), py_str(&t["reason"])) };
-        out.push(format!("- Displayed frames: {src}; PresentMon {}; own ETW capture {}", why(&pc["presentmon"]), why(e)));
+        // 1.0.27: Bench's own capture measured and PresentMon was not used: one plain line (a
+        // missing PresentMon is nothing to fix)
+        let pm = pc["presentmon"]["status"].as_str().unwrap_or("");
+        if e["status"] == "measured" && pm != "measured" && pm != "failed" {
+            out.push(format!("- Displayed frames: {src} (Bench's own present capture)"));
+        } else {
+            out.push(format!("- Displayed frames: {src}; PresentMon {}; own ETW capture {}", why(&pc["presentmon"]), why(e)));
+        }
     }
     if let Some(p) = r["run_summary"].get("presents").filter(|v| truthy(v)) {
         let modes: Vec<String> = p["modes"].as_object().into_iter().flatten().map(|(k, v)| format!("{k} {}", py_str(v))).collect();

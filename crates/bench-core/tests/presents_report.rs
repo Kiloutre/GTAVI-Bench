@@ -93,7 +93,8 @@ fn native_capture_measures_displayed_frames_and_presents() {
     assert!(r["run_summary"]["gpu"]["source"].is_null(), "the card-level source stays nvidia-smi only");
 
     let s = summarize::summarize(&r);
-    assert!(s.contains("- Displayed frames: etw-native; PresentMon not_found (PresentMon is not on PATH"), "{s}");
+    // 1.0.27: Bench's own capture measured, PresentMon not used: one plain line, nothing to fix
+    assert!(s.contains("- Displayed frames: etw-native (Bench's own present capture)") && !s.contains("PresentMon not_found"), "{s}");
     assert!(s.contains(&format!("- Presents (measured windows): {n} presented, {d} displayed, {x} discarded, {u} unknown")), "{s}");
     assert!(s.contains("Process GPU engines (% busy, median / peak): 3D 87.0 / 87.0"), "{s}");
 }

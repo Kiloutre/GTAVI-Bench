@@ -21,8 +21,9 @@ Nothing else is needed: frame times, memory, GPU memory and GPU engine use work 
 Counts of displayed and generated frames (frame generation) are captured by the tool itself when
 you run it as administrator or your account is in the "Performance Log Users" group (add it in
 Computer Management, then sign out and in). Otherwise the run still works and the report says
-those counts were not measured. Your own PresentMon is used instead if installed; `nvidia-smi`
-only adds GPU clocks, temperature and power. As administrator, Bench also writes a frame-time log
+those counts were not measured. PresentMon is not needed: Bench uses one only when you set its path
+(Advanced, or `[collectors] presentmon_path`), and it needs the same rights. `nvidia-smi`
+only adds the whole card's load (used for the bottleneck line), clocks, temperature and power. As administrator, Bench also writes a frame-time log
 in PresentMon's format (`frame-time-log.csv`) without PresentMon installed.
 
 ## Quick start

@@ -2289,6 +2289,8 @@ impl ExtTools {
         } else {
             let configured = if presentmon_path.trim().is_empty() { coll["presentmon_path"].as_str().unwrap_or("") } else { presentmon_path };
             match collectors::find_presentmon(configured) {
+                // 1.0.27: no path set is no fault: Bench's own capture measures the presents
+                Err(reason) if reason == collectors::PRESENTMON_NOT_SET => json!({"status": "not_used", "reason": reason}),
                 Err(reason) => json!({"status": "not_found", "reason": reason}),
                 Ok(t) => {
                     let (c, f) = collectors::qpc_now();
@@ -2428,7 +2430,7 @@ fn etw_setting(v: &Value) -> EtwSetting {
 }
 
 /// What to do about missing rights, in the report's words.
-const ETW_HOW_TO: &str = "to measure every frame of a port that logs none, and displayed and generated frames, run GTAVI-Bench as administrator or add this account to the \"Performance Log Users\" group (then sign out and in), or use your own PresentMon";
+const ETW_HOW_TO: &str = "to measure every frame of a port that logs none, and displayed and generated frames, run GTAVI-Bench as administrator or add this account to the \"Performance Log Users\" group (then sign out and in)";
 
 /// The tool's own present capture (`[collectors] present_etw`): an ETW real-time session on the
 /// game PID, started when PresentMon is not measuring, and always for a port without a per-frame

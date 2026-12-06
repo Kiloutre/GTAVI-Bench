@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org/). The version is s
 ## [Unreleased]
 
 - **Fixed: a run that never got past the title screen lost its `TITLE_NOT_REACHED` code** in the result's warning list (since 1.0.25, whose early-end report replaced the run's own codes). The run still failed with its reason; the code is back beside `RUN_ENDED_EARLY`.
+- **PresentMon is no longer looked for.** Bench measures the presents itself (as administrator or in Performance Log Users, the same rights PresentMon needs), so it no longer searches PATH for PresentMon at every start; a PresentMon is used only when its path is set (Advanced, or `[collectors] presentmon_path`), as before. A run without one no longer says "PresentMon is not installed": run.json says `not_used`, and summary.md has one line, "Displayed frames: etw-native (Bench's own present capture)". `nvidia-smi` stays (it alone gives the whole card's load for the bottleneck line, clocks, temperature and power); it is looked for once per Bench process instead of at every start. summary.md names the PC's GPU when the port prints no adapter line (larp's said "GPU n/a").
 
 ## [1.0.26] - 2026-12-06
 
