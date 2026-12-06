@@ -751,10 +751,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
 
         let d = run_folder("novideo", true);
+        // a run folder the graphs can read: the run's schema and the game process's memory samples
+        std::fs::remove_file(d.join("frames.csv")).unwrap(); // no clock for it: a fixture, not a log
+        std::fs::write(d.join("run.json"), format!("{{\"schema\": \"{}\"}}", runfolder::NATIVE_SCHEMA)).unwrap();
+        std::fs::write(d.join("procmem.csv"), "epoch,working_set,private_working_set,private_bytes\n1000.0,1073741824,536870912,2147483648\n1001.0,1073741824,536870912,2147483648\n").unwrap();
         let f = finalize(&d, &opts(false, false, false));
         assert!(!d.join("data").exists(), "{:?}", top(&d));
         assert!(!f.raw_kept);
         assert_eq!(top(&d).len(), 2, "html + png: {:?}", top(&d));
+        // the graphs' data was embedded before the raw data went, and reads back
+        let html = std::fs::read_to_string(f.html.unwrap()).unwrap();
+        assert!(html.contains("id=graph-frames") && html.contains("id=graph-memory"));
+        let g = htmlreport::extract_assets(&html).graphs.expect("graph data embedded");
+        assert_eq!(g["schema"], bench_core::graphs::SCHEMA);
+        assert!(g["memory"]["process"].is_array(), "the memory samples survive the raw data: {g}");
+        assert!(html.contains("Game process: private commit") && html.contains("video memory was not sampled in this run"));
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
 

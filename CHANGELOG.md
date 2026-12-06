@@ -4,6 +4,10 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [Unreleased]
+
+- **Graphs in the HTML report** (inline SVG drawn by Bench, nothing loaded from outside): frame times per shot (each pixel column keeps its shortest and longest frame, so no stall is smoothed away; the shot's median and 95th percentile as guide lines; frames of 250 ms and of 1 s or more marked; spikes above a capped axis labelled with their real time; ticks for shaders set up and pipelines being made during the shot), the whole measured pass on one timeline with the loads between shots hatched as "loading (not measured)", frame-time percentiles per shot (50th to 99.9th, ms and fps), and the game process's memory over the run (private commit, working set, video memory dedicated and shared, the GPU's total as a guide). A shot from 5 s averages is drawn as steps and says so; a shot without frames says "not measured". The graphs' data is embedded in the HTML at the end of the run, so the graphs survive when the raw data is deleted; `report <run> --html` draws them from the run's raw data or its own HTML, and an older HTML keeps its frame graph. No score, number or warning changes.
+
 ## [1.0.24] - 2026-12-06
 
 **Unverified in game: nothing in this version has been run in game.** Covered by unit tests and by end-to-end tests with a test game that crashes on its first start.

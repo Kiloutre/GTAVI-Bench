@@ -372,7 +372,7 @@ fn clipped_labels(spikes: &[(f64, f64)], plot: &Plot, gap: f64) -> String {
         }
     }
     groups.iter().map(|(x, v)| format!("<g><title>above the top of the chart: a frame of {}</title><path d=\"M{x:.1} {:.1}l-4 6h8z\" fill=\"#f3f5f9\"/><text x={x:.1} y={:.1} text-anchor=middle style=\"fill:#f3f5f9;font-weight:700\">{}</text></g>",
-        plot.t - 1.0, plot.t - 8.0, ms_label(*v))).collect()
+        ms_label(*v), plot.t - 1.0, plot.t - 8.0, ms_label(*v))).collect()
 }
 
 fn swatch_line(col: &str, dash: &str, w: f64) -> String {
@@ -509,7 +509,7 @@ fn legend_frames(g: &Value, any_avg: bool) -> String {
     l.push(format!("<span>{} the shot's 95th percentile</span>", swatch_line(P95_COL, "10 3 2 3", 1.5)));
     l.push(format!("<span><svg width=12 height=12 style=\"vertical-align:middle\"><path d=\"M6 1L11 10H1Z\" fill=\"{SLOW_COL}\"/></svg> a frame of 250 ms or more</span>"));
     l.push(format!("<span><svg width=14 height=14 style=\"vertical-align:middle\"><path d=\"M7 1L13 7L7 13L1 7Z\" fill=\"{STALL_COL}\" stroke=\"#fff\"/></svg> a frame of 1 s or more</span>"));
-    l.push("<span><b style=\"color:#f3f5f9\">&#9650; 1.23 s</b> a frame above the top of the chart, with its real time</span>".into());
+    l.push("<span><b style=\"color:#f3f5f9\">&#9650; <i>time</i></b> a frame above the top of the chart, labelled with its real time</span>".into());
     if any("shaders") {
         l.push(format!("<span><svg width=10 height=12 style=\"vertical-align:middle\"><line x1=5 x2=5 y1=2 y2=11 stroke=\"{SHADER_COL}\" stroke-width=2/></svg> shaders set up for the first time (the port's \u{201c}shader translated\u{201d} lines)</span>"));
     }
@@ -742,8 +742,7 @@ fn memory_chart(rep: &Value, g: Option<&Value>) -> String {
         s.push_str(&format!("<polyline fill=none stroke=\"{col}\" stroke-width={w}{} points=\"{}\"/>",
             if dash.is_empty() { String::new() } else { format!(" stroke-dasharray=\"{dash}\"") }, line.join(" ")));
         let peak = pts.iter().map(|p| p.1).fold(0.0, f64::max);
-        let last = pts.last().map(|p| p.1).unwrap_or(0.0);
-        series.push((format!("{name}: peak {peak:.2} GiB, last {last:.2} GiB"), col, dash, w));
+        series.push((format!("{name} (peak {peak:.2} GiB)"), col, dash, w));
     };
     draw(pm.iter().filter_map(|r| Some((r.0, r.1?))).collect(), "Game process: private commit", "#56B4E9", "", 2.0, &mut s);
     draw(pm.iter().filter_map(|r| Some((r.0, r.2?))).collect(), "Game process: working set", "#E69F00", "7 4", 2.0, &mut s);
@@ -756,9 +755,11 @@ fn memory_chart(rep: &Value, g: Option<&Value>) -> String {
     }
     // end labels
     let mut ly: Vec<f64> = vec![];
-    let ends: Vec<(f64, String, &str)> = [(pm.iter().rev().find_map(|r| r.1), "private commit", "#56B4E9"), (pm.iter().rev().find_map(|r| r.2), "working set", "#E69F00"),
-        (gm.iter().rev().find_map(|r| r.1), "video memory (dedicated)", "#009E73"), (gm.iter().rev().find_map(|r| r.2), "video memory (shared)", "#CC79A7")]
-        .into_iter().filter_map(|(v, n, c)| v.map(|v| (plot.y(v), format!("{n} {v:.2} GiB"), c))).collect();
+    // labels at each line's peak height (the last sample is taken while the game closes)
+    let peak = |it: Vec<Option<f64>>| it.into_iter().flatten().reduce(f64::max);
+    let ends: Vec<(f64, String, &str)> = [(peak(pm.iter().map(|r| r.1).collect()), "private commit", "#56B4E9"), (peak(pm.iter().map(|r| r.2).collect()), "working set", "#E69F00"),
+        (peak(gm.iter().map(|r| r.1).collect()), "video memory (dedicated)", "#009E73"), (peak(gm.iter().map(|r| r.2).collect()), "video memory (shared)", "#CC79A7")]
+        .into_iter().filter_map(|(v, n, c)| v.map(|v| (plot.y(v), format!("{n}, peak {v:.2} GiB"), c))).collect();
     let mut ends = ends;
     ends.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (y0, t, c) in &ends {
@@ -780,7 +781,7 @@ fn memory_chart(rep: &Value, g: Option<&Value>) -> String {
         lg.push("<span>private commit and working set were not sampled in this run</span>".into());
     }
     let scope = rep.pointer("/process_scope/label").and_then(Value::as_str).unwrap_or("the game process");
-    s + &format!("<div class=glg>{}</div><p class=dim>Measured on {} only (not the whole PC); about one sample a second, each point the peak of its interval.</p>", lg.join(""), esc(scope))
+    s + &format!("<div class=glg>{}</div><p class=dim>Process scope: {}; not the whole PC. About one sample a second, each point the peak of its interval.</p>", lg.join(""), esc(scope))
 }
 
 // ---------------------------------------------------------------- the sections
