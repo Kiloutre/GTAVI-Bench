@@ -42,7 +42,40 @@ fn measured_line(r: &Value) -> String {
     let shots: Vec<&Value> = r["shots"].as_array().into_iter().flatten().collect();
     let missing: Vec<String> = shots.iter().filter(|s| s["frame_time"]["median_ms"].is_null()).map(|s| py_str(&s["id"])).collect();
     let tail = if missing.is_empty() { String::new() } else { format!("; not measured (no frame times): {}", missing.join(", ")) };
-    format!("- Measured: {} of {} shots have frame times{tail}", shots.len() - missing.len(), shots.len())
+    // 1.0.23: how many of them are per frame and how many come from the port's averages
+    let have = shots.len() - missing.len();
+    let avg = shots_from_summary(r).len().min(have);
+    let how = if avg == 0 { String::new() } else { format!(" ({} per frame, {avg} from the port's averages, approximate)", have - avg) };
+    format!("- Measured: {have} of {} shots have frame times{how}{tail}", shots.len())
+}
+
+/// 1.0.23: the shots whose frame times come from the port's averages because the per-frame source
+/// had no frame in them (shot flag FRAMES_FROM_SUMMARY), by id.
+fn shots_from_summary(r: &Value) -> Vec<String> {
+    r["shots"].as_array().into_iter().flatten()
+        .filter(|s| s["flags"].as_array().into_iter().flatten().any(|c| c.as_str() == Some("FRAMES_FROM_SUMMARY")))
+        .map(|s| py_str(&s["id"])).collect()
+}
+
+/// The summary's frame-time source line: what the shots really used (1.0.23: a 1.0.22 MiniVI run
+/// said "present_events, exact" although every shot took the port's averages).
+fn frame_source_line(r: &Value) -> String {
+    let src = &r["frame_time_source"];
+    let exact = if truthy(&src["exact"]) { "exact" } else { "approximate" };
+    // 1.6.x: who measured them (the port's log, or Bench from the game's present events)
+    let words = match src["label"].as_str() {
+        Some(l) => format!("{l} ({}, {exact})", py_str(&src["kind"])),
+        None => format!("{} ({exact})", py_str(&src["kind"])),
+    };
+    let n = r["shots"].as_array().map(|a| a.len()).unwrap_or(0);
+    let avg = shots_from_summary(r);
+    if avg.is_empty() {
+        format!("- Frame times: {words}")
+    } else if avg.len() >= n {
+        format!("- Frame times: the port's own averages for every shot (approximate); the per-frame source, {words}, had no frame in the measured shots (FRAMES_FROM_SUMMARY)")
+    } else {
+        format!("- Frame times: {words}, except {} of {n} shots, which use the port's own averages (approximate, FRAMES_FROM_SUMMARY): {}", avg.len(), avg.join(", "))
+    }
 }
 
 /// The settings in the summary's fixed order; `missing` stands for a value that isn't there.
@@ -153,12 +186,7 @@ pub fn summarize(r: &Value) -> String {
     let gr = match ex["graceful"] { Value::Bool(true) => "graceful", Value::Bool(false) => "NOT graceful", _ => if truthy(&ex["graceful"]) { "graceful" } else { "unknown" } };
     out.push(format!("- Launch to first 3D frame {} s; exit {} ({} s)", f(if tl.get("launch_to_first_3d_frame_s").is_some() { &tl["launch_to_first_3d_frame_s"] } else { &tl["launch_to_world_s"] }, 1), gr, f(&ex["graceful_s"], 1)));
     let src = &r["frame_time_source"];
-    let exact = if truthy(&src["exact"]) { "exact" } else { "approximate" };
-    match src["label"].as_str() {
-        // 1.6.x: who measured them (the port's log, or Bench from the game's present events)
-        Some(l) => out.push(format!("- Frame times: {l} ({}, {exact})", py_str(&src["kind"]))),
-        None => out.push(format!("- Frame times: {} ({exact})", py_str(&src["kind"]))),
-    }
+    out.push(frame_source_line(r));
     if let Some(line) = crate::report::frame_time_line(r).filter(|_| src.get("bench_elevated").is_some()) {
         out.push(format!("- {line}; Bench elevated: {}; own present capture: {}", match src["bench_elevated"].as_bool() { Some(true) => "yes", Some(false) => "no", None => "not recorded" },
             src["present_capture"].as_str().unwrap_or("not recorded")));

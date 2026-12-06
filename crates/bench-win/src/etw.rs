@@ -8,6 +8,9 @@
 //! session. Without either, [`PresentCapture::start`] fails with [`StartError::NoRights`] and the
 //! run records why; it never asks for elevation. The session is stopped on [`PresentCapture::stop`]
 //! and on drop, and a session of the same name left by a crashed run is stopped before a new one.
+//! Each Bench process names its own session (1.0.23, [`session_name`]), so a second Bench or
+//! Bench's own tests never stop a running run's capture; a session that ends before the run stops
+//! it is recorded ([`CaptureOutcome::ended_early_at`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,8 +25,16 @@ use windows::Win32::System::Diagnostics::Etw::*;
 use crate::collectors::qpc_now;
 use crate::util::epoch_s;
 
-/// The session's name (one per machine: a run's capture replaces a stale one of a crashed run).
+/// The sessions' name prefix (see [`session_name`]).
 pub const SESSION_NAME: &str = "GTAVI-Bench presents";
+
+/// This process's session name, "GTAVI-Bench presents <PID>". 1.0.23: one name served the whole
+/// machine until 1.0.22 and a start replaced a running session of that name, so a second Bench, or
+/// Bench's end-to-end tests run elevated beside a real run, stopped the run's capture (a 1.0.22
+/// MiniVI run got 11 presents, a 1.0.21 ReVIctory run lost its last shot's).
+pub fn session_name() -> String {
+    format!("{SESSION_NAME} {}", std::process::id())
+}
 const PROBE_NAME: &str = "GTAVI-Bench rights probe";
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_ALREADY_EXISTS: u32 = 183;
@@ -261,6 +272,8 @@ pub fn check_layouts() -> Vec<String> {
 
 struct Shared {
     tracker: Mutex<Option<Tracker>>,
+    /// when the consumer's ProcessTrace returned (epoch seconds): the session had ended
+    ended_at: Mutex<Option<f64>>,
 }
 
 unsafe extern "system" fn on_event(rec: *mut EVENT_RECORD) {
@@ -372,6 +385,9 @@ pub struct CaptureOutcome {
     /// "etw" or "synthetic" (tests)
     pub source: &'static str,
     pub event_id_filter: bool,
+    /// 1.0.23: the session ended before the run stopped it (epoch seconds), stopped from outside or
+    /// by Windows; the presents after it are missing. None: it ran until the stop.
+    pub ended_early_at: Option<f64>,
 }
 
 impl PresentCapture {
@@ -385,14 +401,17 @@ impl PresentCapture {
         // the clock pair that places QPC timestamps on the harness clock, read together: reading the
         // epoch after the session had started put every present late by the start's duration
         let (qpc0, freq, epoch0) = clock_pair();
-        let shared = Arc::new(Shared { tracker: Mutex::new(Some(Tracker::new(pid, freq))) });
-        let name = wide(SESSION_NAME);
-        let mut props = Props::new(SESSION_NAME);
+        let shared = Arc::new(Shared { tracker: Mutex::new(Some(Tracker::new(pid, freq))), ended_at: Mutex::new(None) });
+        let sname = session_name();
+        let name = wide(&sname);
+        let mut props = Props::new(&sname);
         let mut control = CONTROLTRACE_HANDLE::default();
         let mut st = unsafe { StartTraceW(&mut control, PCWSTR(name.as_ptr()), props.ptr()) }.0;
         if st == ERROR_ALREADY_EXISTS {
-            stop_named(SESSION_NAME);
-            props = Props::new(SESSION_NAME);
+            // a session of this name: left by a crashed process that had this PID, or an earlier
+            // capture of this process; never another running Bench's
+            stop_named(&sname);
+            props = Props::new(&sname);
             st = unsafe { StartTraceW(&mut control, PCWSTR(name.as_ptr()), props.ptr()) }.0;
         }
         match st {
@@ -429,7 +448,7 @@ impl PresentCapture {
                 return Err(if e == ERROR_ACCESS_DENIED { StartError::NoRights(msg) } else { StartError::Failed(msg) });
             }
         }
-        let mut lname = wide(SESSION_NAME);
+        let mut lname = wide(&sname);
         let mut lf: EVENT_TRACE_LOGFILEW = unsafe { std::mem::zeroed() };
         lf.LoggerName = PWSTR(lname.as_mut_ptr());
         lf.Anonymous1.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP;
@@ -447,6 +466,9 @@ impl PresentCapture {
             unsafe {
                 let _ = ProcessTrace(&[PROCESSTRACE_HANDLE { Value: tv }], None, None);
             }
+            if let Ok(mut e) = _keep.ended_at.lock() {
+                *e = Some(epoch_s());
+            }
         }).map_err(|e| {
             stop_now(&mut props);
             StartError::Failed(format!("the consumer thread could not start: {e}"))
@@ -459,7 +481,7 @@ impl PresentCapture {
     /// `drop_every`-th discarded, on the real clock.
     pub fn synthetic(pid: u32, fps: f64, drop_every: u64) -> PresentCapture {
         let (qpc0, freq, epoch0) = clock_pair();
-        let shared = Arc::new(Shared { tracker: Mutex::new(Some(Tracker::new(pid, freq))) });
+        let shared = Arc::new(Shared { tracker: Mutex::new(Some(Tracker::new(pid, freq))), ended_at: Mutex::new(None) });
         let stop = Arc::new(AtomicBool::new(false));
         let (sh, st) = (shared.clone(), stop.clone());
         let thread = std::thread::Builder::new().name("synthetic-presents".into()).spawn(move || {
@@ -498,9 +520,13 @@ impl PresentCapture {
         LivePresents { shared: self.shared.clone(), qpc0: self.qpc0, freq: self.freq, epoch0: self.epoch0 }
     }
 
-    fn halt(&mut self) -> (Option<u32>, Option<u32>, bool) {
+    /// Stop the session: (events lost, buffers lost, event-id filter, when the session had already
+    /// ended before this stop, in epoch seconds).
+    fn halt(&mut self) -> (Option<u32>, Option<u32>, bool, Option<f64>) {
         match std::mem::replace(&mut self.inner, Inner::Stopped) {
             Inner::Etw { control, trace, mut props, thread, filtered } => {
+                // read before the stop: the stop itself ends the consumer too
+                let early = self.shared.ended_at.lock().ok().and_then(|e| *e);
                 let st = unsafe { ControlTraceW(control, PCWSTR::null(), props.ptr(), EVENT_TRACE_CONTROL_STOP) }.0;
                 let (lost, blost) = if st == 0 { (Some(props.get().EventsLost), Some(props.get().RealTimeBuffersLost)) } else { (None, None) };
                 unsafe {
@@ -509,26 +535,26 @@ impl PresentCapture {
                 if let Some(t) = thread {
                     let _ = t.join();
                 }
-                (lost, blost, filtered)
+                (lost, blost, filtered, early)
             }
             Inner::Synthetic { stop, thread } => {
                 stop.store(true, Ordering::SeqCst);
                 if let Some(t) = thread {
                     let _ = t.join();
                 }
-                (Some(0), Some(0), true)
+                (Some(0), Some(0), true, None)
             }
-            Inner::Stopped => (None, None, false),
+            Inner::Stopped => (None, None, false, None),
         }
     }
 
     /// Stop the session and close every present (pending ones as unknown).
     pub fn stop(mut self) -> CaptureOutcome {
-        let (events_lost, buffers_lost, event_id_filter) = self.halt();
+        let (events_lost, buffers_lost, event_id_filter, ended_early_at) = self.halt();
         let tracker = self.shared.tracker.lock().ok().and_then(|mut t| t.take());
         let (records, stats) = tracker.map(|t| t.finish_all()).unwrap_or_default();
         CaptureOutcome { pid: self.pid, records, stats, freq: self.freq, qpc0: self.qpc0, epoch0: self.epoch0, events_lost, buffers_lost,
-                         source: self.source, event_id_filter }
+                         source: self.source, event_id_filter, ended_early_at }
     }
 }
 
@@ -587,6 +613,13 @@ impl CaptureOutcome {
             "file": if csv_ok { json!("presents.csv") } else { Value::Null },
         });
         let (fail, warning) = capture_verdict(c.presented as u64, c.displayed as u64, c.unknown as u64, self.events_lost, self.buffers_lost);
+        let mut warning = warning;
+        if let Some(t) = self.ended_early_at {
+            info["ended_early_at"] = json!(t);
+            let w = format!("the event session ended {:.0} s after it started, before the run stopped it (stopped from outside, for example \
+                             by another program on this PC), so the presents after that are missing", t - self.epoch0);
+            warning = Some(match warning { Some(o) => format!("{w}; {o}"), None => w });
+        }
         if let Some(w) = warning {
             info["warning"] = json!(w);
         }

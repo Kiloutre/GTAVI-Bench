@@ -77,7 +77,7 @@ All fallible functions return `bench_win::Result<T>` (`Error(String)`). Data typ
 - `check_layouts() -> Vec<String>`: bench-core's event layouts against this system's manifests
   (TDH, no rights needed); a mismatch refuses the capture.
 - `PresentCapture::start(pid) -> Result<PresentCapture, StartError>` (`NoRights` / `Failed`, with
-  `status()` and `reason()`): a real-time session "GTAVI-Bench presents" with the DXGI, DxgKrnl
+  `status()` and `reason()`): a real-time session "GTAVI-Bench presents <PID>" (one per process, 1.0.23) with the DXGI, DxgKrnl
   and Win32k providers (event-id filter, unfiltered as fallback), QPC timestamps, ProcessTrace on
   its own thread feeding bench-core's `Tracker`. A stale session of that name (ours) is stopped
   first. `PresentCapture::synthetic(pid, fps, drop_every)` feeds made-up events on the real clock
