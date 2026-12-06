@@ -722,7 +722,11 @@ fn a_run_that_crashed_before_its_world_still_gets_its_report() {
     run.host_lines.clear();
     run.meta["warm_then_measure"] = json!(true);
     run.meta["warmup_before"] = json!(false);
-    run.meta["shader_cache"] = json!({"state": "cold"});
+    if run.meta["shader_cache"].is_object() {
+        run.meta["shader_cache"]["state"] = json!("cold");
+    } else {
+        run.meta["shader_cache"] = json!({"state": "cold", "evidence": {"notes": ["test: cold"]}});
+    }
     let launch = run.t_launch().unwrap();
     let end = run.procmem.iter().map(|r| r.t).fold(launch + 5.0, f64::max);
     let why = "The game crashed while loading (exception 0xc0000005 at victory-image-b99f876b74d4a77f.dll+0x2215c35). This is a crash in the port or game, not in Bench.";
