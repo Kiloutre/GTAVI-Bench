@@ -1278,7 +1278,7 @@ mod tests {
     #[test]
     fn evidence_note_is_discreet_and_honest() {
         assert_eq!(evidence_note(&json!({})), None);
-        let up = json!({"recording": {"evidence_screenshot": {"file": "evidence-screenshot.png", "width": 3840, "height": 2160,
+        let up = json!({"recording": {"evidence_screenshot": {"file": "evidence-screenshot.jpg", "width": 3840, "height": 2160,
             "shot_title": "House, yard and drive from across the lot", "upscaled_from": "2458x1353", "source": "window"}}});
         assert_eq!(evidence_note(&up).unwrap(), "Evidence screenshot (House, yard and drive from across the lot): 3840x2160, upscaled from 2458x1353");
         let port = json!({"recording": {"evidence_screenshot": {"width": 3840, "height": 2160, "source": "port", "shot": "s"}}});

@@ -75,8 +75,9 @@ pub fn get(run_dir: &Path) -> Option<Finalized> {
 fn is_ours(name: &str) -> bool {
     (name.starts_with("GTAVI-Bench ") && (name.ends_with(".html") || name.ends_with(".png") || name.ends_with("-mosaic.jpg")))
         || name == bench_core::pmlog::FILE
-        // the evidence screenshot stays beside the HTML (kept when data/ goes)
-        || name == bench_win::stills::EVIDENCE_FILE
+        // the evidence screenshot stays beside the HTML (kept when data/ goes): the JPEG, or an
+        // older run's PNG (1.0.27; never converted or deleted)
+        || bench_core::runfolder::EVIDENCE_FILES.contains(&name)
 }
 
 /// How long a rename refused with "access denied" (os error 5) or "in use" (os error 32) is tried
@@ -719,6 +720,21 @@ mod tests {
         let back = htmlreport::extract_report(&html).unwrap();
         assert_eq!(back["recording"]["frame_time_log"]["presents"], 200);
         assert_eq!(back["recording"]["frame_time_log"]["dropped"], 40);
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+
+    /// 1.0.27: the evidence screenshot (a JPEG now, a PNG in older runs) stays beside the HTML
+    /// when data/ goes; an older PNG is neither moved, converted nor deleted.
+    #[test]
+    fn the_evidence_screenshot_stays_beside_the_html_jpg_or_older_png() {
+        let d = run_folder("evidence", true);
+        std::fs::write(d.join("evidence-screenshot.jpg"), b"\xFF\xD8\xFF jpeg").unwrap();
+        std::fs::write(d.join("evidence-screenshot.png"), b"\x89PNG older run").unwrap();
+        let f = finalize(&d, &opts(false, false, false));
+        assert!(f.problems.is_empty(), "{:?}", f.problems);
+        let files = top(&d);
+        assert!(files.contains(&"evidence-screenshot.jpg".to_string()) && files.contains(&"evidence-screenshot.png".to_string()), "{files:?}");
+        assert_eq!(std::fs::read(d.join("evidence-screenshot.png")).unwrap(), b"\x89PNG older run");
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
 

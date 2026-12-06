@@ -2483,7 +2483,7 @@ struct Sampler {
 /// for it, or the tool config says `[video] enabled = true` (how an unattended harness turns it on).
 /// Save the evidence screenshot after the measured pass (never during it): the window capture of
 /// the path's evidence shot, resized to the run's output resolution when smaller (Lanczos-3), as
-/// `evidence-screenshot.png` beside the HTML. Its record goes to stills.json `evidence` (the report's
+/// `evidence-screenshot.jpg` (1.0.27; a PNG before) beside the HTML. Its record goes to stills.json `evidence` (the report's
 /// `recording.evidence_screenshot`); without a picture the record says why, and an event says so.
 fn evidence_screenshot(ctx: &Ctx, run_dir: &Path, frame: Option<bench_win::stills::EvidenceFrame>, ev: &EventLog) -> Value {
     let shot = defs::evidence_shot(&ctx.path.data);

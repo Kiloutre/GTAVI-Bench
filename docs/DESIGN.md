@@ -1975,8 +1975,11 @@ lot): 3840x2160, upscaled from 2458x1353").
 
 **Evidence screenshot.** "Produce evidence screenshot" in the launcher's main menu (on by default, saved in the config;
 `--no-evidence-screenshot` on the CLI) saves one screenshot of one shot: the path's optional `evidence_screenshot_shot`, else `house-yard-wide`
-(the house yard and drive, a code default: the standard path names none, so its file and hash are unchanged) when the path has it, else its first shot, as `evidence-screenshot.png` beside
-the HTML. It is the full-size grab of that shot's still, at the middle of its measured window, kept
+(the house yard and drive, a code default: the standard path names none, so its file and hash are unchanged) when the path has it, else its first shot, as `evidence-screenshot.jpg` beside
+the HTML (a JPEG since 1.0.27, through the same Windows Imaging Component encoder as the stills and the
+mosaic, at its quality 0.9, never downscaled; runs made before it have `evidence-screenshot.png`, which
+still opens, regenerates and is kept beside the HTML: the JPEG is looked for first, then the PNG, and an
+old PNG is never converted or deleted). It is the full-size grab of that shot's still, at the middle of its measured window, kept
 in memory and saved after the measured pass (never encoded while measuring).
 
 The grab is the game window's picture (Windows Graphics Capture), so its size is the window's client

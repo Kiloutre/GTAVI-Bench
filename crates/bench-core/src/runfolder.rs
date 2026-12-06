@@ -376,10 +376,20 @@ fn video_details(folder: &Path, meta: &Value, v: &mut Value) {
     }
 }
 
+/// The evidence screenshot's file since 1.0.27 (owner, 2026-12-06: "evidence screenshots should
+/// be jpg from now on"), beside the run's HTML.
+pub const EVIDENCE_JPG: &str = "evidence-screenshot.jpg";
+/// The evidence screenshot's file in runs made before 1.0.27: still read and linked.
+pub const EVIDENCE_PNG: &str = "evidence-screenshot.png";
+/// The evidence screenshot's names in the order they are looked for: the JPEG, then the PNG.
+pub const EVIDENCE_FILES: [&str; 2] = [EVIDENCE_JPG, EVIDENCE_PNG];
+
 /// The evidence screenshot's record (stills.json `evidence`, owner 2026-12-05) for the report's
 /// `recording.evidence_screenshot`: its file (beside the HTML; the run folder during the run, the
 /// folder above data/ after it), the saved and captured sizes and "upscaled from WxH" when
-/// resized. A record whose file is gone keeps its sizes with `present: false`; None: none asked.
+/// resized. The file is looked for as `evidence-screenshot.jpg`, then as an older run's
+/// `evidence-screenshot.png`. A record whose file is gone keeps its sizes with `present: false`;
+/// None: none asked.
 pub fn evidence_screenshot(folder: &Path) -> Option<Value> {
     let sj: Value = serde_json::from_str(&read_text(&folder.join("stills.json"))).ok()?;
     let e = sj.get("evidence").filter(|e| e.is_object())?;
@@ -391,8 +401,18 @@ pub fn evidence_screenshot(folder: &Path) -> Option<Value> {
         }
     }
     if let Some(f) = e["file"].as_str() {
-        let present = folder.join(f).is_file() || folder.parent().is_some_and(|p| p.join(f).is_file());
-        m.insert("present".into(), json!(present));
+        let here = |n: &str| folder.join(n).is_file() || folder.parent().is_some_and(|p| p.join(n).is_file());
+        // 1.0.27: the JPEG first, then an older run's PNG (never converted or deleted)
+        let names: Vec<&str> = if EVIDENCE_FILES.contains(&f) { EVIDENCE_FILES.to_vec() } else { vec![f] };
+        match names.into_iter().find(|n| here(n)) {
+            Some(n) => {
+                m.insert("file".into(), json!(n));
+                m.insert("present".into(), json!(true));
+            }
+            None => {
+                m.insert("present".into(), json!(false));
+            }
+        }
     } else {
         m.insert("file".into(), Value::Null);
     }
@@ -1031,5 +1051,40 @@ mod tests {
                     "\\\\server\\share\\x.jpg", "\\\\?\\C:\\x.jpg", "", "  "] {
             assert_eq!(still_under(raw, bad), None, "{bad}");
         }
+    }
+
+    /// 1.0.27: the evidence screenshot is a JPEG; an older run folder's PNG still opens and is
+    /// linked (looked for after the JPEG; never converted or deleted).
+    #[test]
+    fn the_evidence_screenshot_is_found_as_jpg_then_as_an_older_png() {
+        let root = std::env::temp_dir().join(format!("gtavi-bench-evidence-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let rec = |file: &str| json!({"evidence": {"file": file, "shot": "house-yard-wide", "width": 3840, "height": 2160}}).to_string();
+        // an older run, after the run: data/ holds stills.json, the PNG is beside the HTML
+        let old = root.join("old");
+        std::fs::create_dir_all(old.join("data")).unwrap();
+        std::fs::write(old.join("data").join("stills.json"), rec(EVIDENCE_PNG)).unwrap();
+        std::fs::write(old.join(EVIDENCE_PNG), b"png").unwrap();
+        let e = evidence_screenshot(&old.join("data")).unwrap();
+        assert_eq!((e["file"].as_str(), e["present"].as_bool()), (Some(EVIDENCE_PNG), Some(true)));
+        assert!(old.join(EVIDENCE_PNG).is_file(), "the old PNG stays as it is");
+        assert!(!old.join(EVIDENCE_JPG).exists(), "nothing is converted");
+        // a new run, during the run: the JPEG in the run folder
+        let new = root.join("new");
+        std::fs::create_dir_all(&new).unwrap();
+        std::fs::write(new.join("stills.json"), rec(EVIDENCE_JPG)).unwrap();
+        std::fs::write(new.join(EVIDENCE_JPG), b"jpg").unwrap();
+        let e = evidence_screenshot(&new).unwrap();
+        assert_eq!((e["file"].as_str(), e["present"].as_bool()), (Some(EVIDENCE_JPG), Some(true)));
+        // both present: the JPEG first
+        std::fs::write(new.join(EVIDENCE_PNG), b"png").unwrap();
+        assert_eq!(evidence_screenshot(&new).unwrap()["file"], EVIDENCE_JPG);
+        // gone: the recorded name kept, present false
+        let gone = root.join("gone");
+        std::fs::create_dir_all(&gone).unwrap();
+        std::fs::write(gone.join("stills.json"), rec(EVIDENCE_PNG)).unwrap();
+        let e = evidence_screenshot(&gone).unwrap();
+        assert_eq!((e["file"].as_str(), e["present"].as_bool()), (Some(EVIDENCE_PNG), Some(false)));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

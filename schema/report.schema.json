@@ -1724,7 +1724,7 @@
       "properties": {
         "evidence_screenshot": {
           "type": "object",
-          "description": "Additive (2026-12-05): the evidence screenshot (\"Produce evidence screenshot\", on by default): the path's evidence_screenshot_shot at its steady moment (the shot's middle, the grab of its still), saved after the measured pass as file (evidence-screenshot.png beside the HTML). source window: the game window's picture (Windows Graphics Capture) at captured_width x captured_height; when smaller than the run's output resolution (target) it is resized to it with filter Lanczos-3 and upscaled_from says from what size. width x height: the saved file. file null with error: not saved, and why.",
+          "description": "Additive (2026-12-05): the evidence screenshot (\"Produce evidence screenshot\", on by default): the path's evidence_screenshot_shot at its steady moment (the shot's middle, the grab of its still), saved after the measured pass as file (evidence-screenshot.jpg beside the HTML since 1.0.27, a JPEG at the encoder's quality 0.9; evidence-screenshot.png in older runs, still read: the JPEG is looked for first, then the PNG; present says whether it is there). source window: the game window's picture (Windows Graphics Capture) at captured_width x captured_height; when smaller than the run's output resolution (target) it is resized to it with filter Lanczos-3 and upscaled_from says from what size. width x height: the saved file. file null with error: not saved, and why.",
           "required": [
             "file"
           ],

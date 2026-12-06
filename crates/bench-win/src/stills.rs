@@ -376,11 +376,15 @@ impl Stills {
     }
 }
 
-/// The evidence screenshot's file, beside the run's HTML (kept when data/ goes).
-pub const EVIDENCE_FILE: &str = "evidence-screenshot.png";
+/// The evidence screenshot's file, beside the run's HTML (kept when data/ goes): a JPEG since
+/// 1.0.27 (owner, 2026-12-06). Runs made before it have [`EVIDENCE_FILE_PNG`], which still opens.
+pub const EVIDENCE_FILE: &str = bench_core::runfolder::EVIDENCE_JPG;
+/// The evidence screenshot's file in runs made before 1.0.27 (read, never converted or deleted).
+pub const EVIDENCE_FILE_PNG: &str = bench_core::runfolder::EVIDENCE_PNG;
 
-/// Save the evidence screenshot as `run_dir/<EVIDENCE_FILE>`: the window capture resized to the
-/// run's output resolution `target` with Lanczos-3 when it is smaller
+/// Save the evidence screenshot as `run_dir/<EVIDENCE_FILE>` (JPEG through WIC, the encoder of
+/// the stills and the mosaic, at its default quality 0.9; never downscaled): the window capture
+/// resized to the run's output resolution `target` with Lanczos-3 when it is smaller
 /// ([`bench_core::resample::evidence_size`]), as is otherwise. Returns its record (the file, the
 /// saved size, the capture's own size, "upscaled from WxH" when resized), or why it was not saved.
 pub fn write_evidence(run_dir: &Path, ev: &EvidenceFrame, target: Option<(u32, u32)>, shot_title: Option<&str>) -> std::result::Result<serde_json::Value, String> {
@@ -390,12 +394,13 @@ pub fn write_evidence(run_dir: &Path, ev: &EvidenceFrame, target: Option<(u32, u
     if w == 0 || h == 0 || f.bgra.len() < (w * h * 4) as usize {
         return Err(format!("the picture is empty ({w}x{h})"));
     }
-    let rgb: Vec<u8> = f.bgra.chunks_exact(4).flat_map(|c| [c[2], c[1], c[0]]).collect();
+    let bgr: Vec<u8> = f.bgra.chunks_exact(4).flat_map(|c| [c[0], c[1], c[2]]).collect();
     let (dw, dh) = resample::evidence_size(w, h, target);
     let resized = (dw, dh) != (w, h);
-    let out = if resized { resample::lanczos3_resize(&rgb, w, h, 3, dw, dh) } else { rgb };
-    let png = resample::png_rgb(&out, dw, dh)?;
-    std::fs::write(run_dir.join(EVIDENCE_FILE), &png).map_err(|e| format!("{EVIDENCE_FILE}: {e}"))?;
+    // Lanczos-3 works per channel: BGR in, BGR out (the JPEG writer takes 24 bpp BGR)
+    let out = if resized { resample::lanczos3_resize(&bgr, w, h, 3, dw, dh) } else { bgr };
+    let _com = ComGuard::init();
+    write_jpeg(&run_dir.join(EVIDENCE_FILE), &out, dw, dh, 3).map_err(|e| format!("{EVIDENCE_FILE}: {e}"))?;
     Ok(serde_json::json!({
         "file": EVIDENCE_FILE, "shot": ev.shot, "shot_title": shot_title, "source": "window",
         "width": dw, "height": dh, "captured_width": w, "captured_height": h,
@@ -458,12 +463,34 @@ mod tests {
         assert_eq!((rec["width"].as_u64(), rec["height"].as_u64()), (Some(640), Some(360)));
         assert_eq!(rec["upscaled_from"], "320x176");
         assert_eq!(rec["captured_width"], 320);
-        let png = std::fs::read(dir.join(EVIDENCE_FILE)).unwrap();
-        assert_eq!(bench_core::canvas::decode_png_rgba(&png).unwrap().0, 640);
-        // as large as the output already: saved as is, nothing said about upscaling
+        // 1.0.27: a JPEG (owner: "evidence screenshots should be jpg from now on"), full size
+        assert_eq!((EVIDENCE_FILE, rec["file"].as_str()), ("evidence-screenshot.jpg", Some("evidence-screenshot.jpg")));
+        let jpg = std::fs::read(dir.join(EVIDENCE_FILE)).unwrap();
+        assert_eq!(&jpg[..3], &[0xFF, 0xD8, 0xFF], "JPEG start of image");
+        let img = crate::imageio::decode(&dir.join(EVIDENCE_FILE)).unwrap();
+        assert_eq!((img.w, img.h), (640, 360));
+        // the checkerboard survives the resize and the JPEG (light and dark squares)
+        let px = |x: u32, y: u32| { let i = ((y * img.w + x) * 3) as usize; [img.px[i], img.px[i + 1], img.px[i + 2]] };
+        let (a, b) = (px(8, 8), px(24, 8));
+        assert!(a.iter().all(|&c| (c as i32 - 60).abs() < 30) && b.iter().all(|&c| (c as i32 - 200).abs() < 30), "{a:?} {b:?}");
+        assert!(!dir.join(EVIDENCE_FILE_PNG).exists(), "no PNG is written any more");
+        // as large as the output already: saved as is (the source's size), nothing said about upscaling
         let rec = write_evidence(&dir, &ev, Some((320, 176)), None).unwrap();
         assert!(rec["upscaled_from"].is_null());
         assert_eq!(rec["width"], 320);
+        let img = crate::imageio::decode(&dir.join(EVIDENCE_FILE)).unwrap();
+        assert_eq!((img.w, img.h), (320, 176), "the source's own size, rewritten over the earlier file");
+        // colours keep their channels (the capture is BGRA; red stays red), upscaled or not
+        let mut bgra = vec![0u8; 64 * 36 * 4];
+        bgra.chunks_exact_mut(4).for_each(|c| c.copy_from_slice(&[30, 60, 220, 255]));
+        let red = EvidenceFrame { shot: "s".into(), frame: FullFrame { width: 64, height: 36, bgra }, method: "test".into(), taken: 0.0 };
+        for target in [Some((128, 72)), None] {
+            write_evidence(&dir, &red, target, None).unwrap();
+            let img = crate::imageio::decode(&dir.join(EVIDENCE_FILE)).unwrap();
+            let i = ((img.h / 2 * img.w + img.w / 2) * 3) as usize;
+            let [r, g, b] = [img.px[i] as i32, img.px[i + 1] as i32, img.px[i + 2] as i32];
+            assert!((r - 220).abs() < 16 && (g - 60).abs() < 16 && (b - 30).abs() < 16, "{target:?}: rgb {r} {g} {b}");
+        }
         // no evidence shot asked for: nothing kept
         let st2 = Stills::start_with(&dir, move |_| Ok(Grabbed { frame: frame(64, 36, 0), fresh: true }));
         st2.grab("house-yard-wide", "House", "house-yard-wide", 0, epoch() + 60.0);
