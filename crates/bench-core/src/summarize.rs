@@ -129,11 +129,13 @@ pub fn summarize(r: &Value) -> String {
     }
     // 1.0.23: the commit guard ended the port: said first, in the words the run printed, with the
     // game process's memory up to the stop (a warning, not a verdict)
-    if let Some(g) = run.get("commit_guard").filter(|g| g.is_object()) {
+    // 1.0.24: any other early end (a crash, the port closed, a timeout) the same way
+    if let Some((g, _)) = crate::report::early_block(r) {
         out.push(format!("> **{}**", py_str(&g["text"])));
         let m = &g["memory"];
         if m.is_object() {
-            out.push(format!(">\n> Game process from the launch to the stop (median / peak): private commit {} GiB, working set {} GiB, private working set {} GiB, hard faults {}.",
+            let to = if run.get("commit_guard").is_some_and(Value::is_object) { "the stop" } else { "the end of the run" };
+            out.push(format!(">\n> Game process from the launch to {to} (median / peak): private commit {} GiB, working set {} GiB, private working set {} GiB, hard faults {}.",
                 stat(&m["private_commit_gib"], 1), stat(&m["working_set_gib"], 1), stat(&m["private_working_set_gib"], 1),
                 if m["hard_faults"]["status"] == "measured" { format!("{} ({} per s)", py_str(&m["hard_faults"]["count"]), py_str(&m["hard_faults"]["per_s"])) } else { "not measured".into() }));
         }
@@ -146,7 +148,12 @@ pub fn summarize(r: &Value) -> String {
             hot.iter().map(|x| format!("{} (up to {} pipelines at once)", py_str(&x["id"]), py_str(&x["max_being_made"]))).collect::<Vec<_>>().join(", ")));
         out.push(String::new());
     }
-    if sc.get("warm_then_measure").map(truthy).unwrap_or(false) {
+    let wtm_cut = sc.pointer("/warm_then_measure/finished") == Some(&Value::Bool(false));
+    if wtm_cut {
+        // 1.0.24: a warm-up the run ended during (the commit guard's stop): one true statement
+        out.push(format!("> **Warm-up cut short** (Warm shaders and run): {}.", crate::report::WTM_CUT_NOTE));
+        out.push(String::new());
+    } else if sc.get("warm_then_measure").map(truthy).unwrap_or(false) {
         // "Warm shaders and run" (owner, 2026-12-04): said up front, with the memory caveat
         out.push(format!("> **Measured after a warm-up in the same process** (Warm shaders and run): {}.", crate::report::WTM_NOTE));
         out.push(String::new());
@@ -157,6 +164,7 @@ pub fn summarize(r: &Value) -> String {
             let wp = match sc.get("warmup_pass_before") {
                 Some(Value::Bool(true)) if sc.get("warm_then_measure").map(truthy).unwrap_or(false) => "; a warm-up ran first in the same game process.",
                 Some(Value::Bool(true)) => "; a warm-up pass ran first.",
+                Some(Value::Bool(false)) if wtm_cut => "; a warm-up in the same game process was started and cut short.",
                 Some(Value::Bool(false)) => "; no warm-up pass ran first.",
                 _ => "; warm-up pass: not recorded.",
             };

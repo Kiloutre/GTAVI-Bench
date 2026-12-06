@@ -692,15 +692,20 @@ fn launch(svc: &dyn Service, a: LaunchArgs, out: &mut dyn Write) -> Result<i32, 
         if let Some(d) = &f.display {
             print_score(out, d)?;
         }
-        for (what, p) in [("run file", &f.html_path), ("result image", &f.image_path), ("stills mosaic", &f.mosaic_path)] {
-            if let Some(p) = p {
-                writeln!(out, "{what}: {p}")?;
-            }
-        }
         writeln!(out, "{}", f.raw_note)?;
         for p in &f.problems {
             writeln!(out, "  problem: {p}")?;
         }
+        // 1.0.24: where to look, last (with --keep-raw, summary.md is in data\, not at the top of
+        // the run folder); no file is moved
+        for (what, p) in [("result image", &f.image_path), ("stills mosaic", &f.mosaic_path), ("run file (HTML report)", &f.html_path)] {
+            if let Some(p) = p {
+                writeln!(out, "{what}: {p}")?;
+            }
+        }
+    }
+    if let Some(s) = r.run_folder.as_deref().map(|d| std::path::Path::new(d).join(crate::resultfile::DATA).join("summary.md")).filter(|s| s.is_file()) {
+        writeln!(out, "summary (text report): {}", s.display())?;
     }
     Ok(if r.status == RunStatus::Completed { 0 } else { 1 })
 }

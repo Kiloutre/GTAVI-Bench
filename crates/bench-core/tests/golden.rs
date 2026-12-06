@@ -671,13 +671,15 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
     assert!(r["shots"].as_array().unwrap().iter().all(|s| s["valid"] == json!(false) && s["frame_time"]["frames"].as_f64().unwrap_or(0.0) == 0.0),
             "no frames after the stop: every shot is not measured");
     let g = &r["run"]["commit_guard"];
-    assert_eq!(g["text"], why);
+    let text = g["text"].as_str().unwrap();
+    // 1.0.24: "keep their numbers" only when shots were measured before the stop
+    assert!(text.starts_with(why) && text.contains("No shot had been measured before the stop") && !text.contains("keep their numbers"), "{text}");
     assert_eq!((g["floor_gib"].as_f64(), g["held"][0]["name"].as_str(), g["held"][0]["private_commit_gib"].as_f64()), (Some(8.0), Some("larp.exe"), Some(51.62)));
     assert_eq!(g["memory"]["private_commit_gib"]["status"], "measured", "{g}");
     let f = r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == "COMMIT_GUARD_STOP").expect("the warning");
-    assert_eq!((f["severity"].as_str(), f["detail"].as_str()), (Some("warn"), Some(why)));
+    assert_eq!((f["severity"].as_str(), f["detail"].as_str()), (Some("warn"), Some(text)), "the same words as the block");
     let md = summarize::summarize(&r);
-    assert!(md.contains(&format!("> **{why}**")), "{md}");
+    assert!(md.contains(&format!("> **{text}**")), "{md}");
     assert!(md.contains("Game process from the launch to the stop"), "{md}");
     let ram = score::game_ram(&r).expect("the memory up to the stop");
     assert!(ram.label.contains("from the launch to Bench's stop"), "{}", ram.label);
@@ -685,6 +687,69 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
     assert!(html.contains("Stopped by Bench to keep the PC from running out of memory") && html.contains("larp.exe (PID 24376) held 51.6 GiB"), "the HTML says why");
     assert!(html.contains("from the launch to Bench&#39;s stop") || html.contains("from the launch to Bench's stop"), "the memory table up to the stop");
     assert!(!md.to_lowercase().contains("invalid") && !g.to_string().to_lowercase().contains("invalid"), "no verdict words");
+    // 1.0.24: the score agrees with the report: memory scored from the launch to the stop, and no
+    // part with no data gets points (streaming gave 2000 EXCELLENT with nothing measured)
+    let sc = score::compute(&r);
+    let part = |id: &str| sc["parts"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap().clone();
+    assert!(part("memory")["points"].is_number(), "{}", part("memory"));
+    assert!(part("memory")["notes"][0].as_str().unwrap().starts_with("from the launch to Bench's stop"), "{}", part("memory"));
+    for id in ["frame_rate", "smoothness", "streaming"] {
+        assert!(part(id)["points"].is_null(), "{id}: {}", part(id));
+    }
+    // the follow-on warnings name the stop as their cause
+    let detail = |c: &str| r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == c).map(|f| f["detail"].as_str().unwrap_or("").to_string());
+    assert_eq!(detail("SEGMENT_INCOMPLETE").as_deref(), Some("no frame data: the commit guard stopped the run before this shot"));
+    assert!(detail("NO_VALID_SHOTS").unwrap().contains("the commit guard stopped the run before any of the"), "{:?}", detail("NO_VALID_SHOTS"));
+    if let Some(d) = detail("UNGRACEFUL_EXIT") {
+        assert!(d.starts_with("the commit guard ended the port"), "{d}");
+    }
+}
+
+/// 1.0.24: any run that ends before its path (HITMAN-V7 crashed 1 s after its window on 1.0.23 and
+/// got no report) gets one as a guard-stopped run does: the reason first (RUN_ENDED_EARLY), the
+/// memory sampled, every shot "not measured", the follow-on warnings naming the end; and a
+/// "Warm shaders and run" warm-up the end cut short is said once, truly.
+#[test]
+fn a_run_that_crashed_before_its_world_still_gets_its_report() {
+    let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
+    let sc = defs::load_scenario("indoor", &fixture).unwrap();
+    let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
+    let preset = defs::load_preset(sc.data["preset"].as_str().unwrap(), &fixture).unwrap();
+    let opt = BuildOptions { generated_at: Some(1767225600.0), ..Default::default() };
+    let mut run = runfolder::load(&golden("synthetic-run"), true).unwrap();
+    run.events.retain(|e| !["nav-done", "first_3d_frame", "world", "camfreeze", "camera-pinned"].contains(&e["event"].as_str().unwrap_or("")));
+    run.markers.clear();
+    run.host_lines.clear();
+    run.meta["warm_then_measure"] = json!(true);
+    run.meta["warmup_before"] = json!(false);
+    run.meta["shader_cache"] = json!({"state": "cold"});
+    let launch = run.t_launch().unwrap();
+    let end = run.procmem.iter().map(|r| r.t).fold(launch + 5.0, f64::max);
+    let why = "The game crashed while loading (exception 0xc0000005 at victory-image-b99f876b74d4a77f.dll+0x2215c35). This is a crash in the port or game, not in Bench.";
+    run.events.push(json!({"event": "run-ended-early", "t": end, "kind": "crash", "text": why}));
+    let r = report::build(&run, &sc, &path, &preset, &fixture, &opt).expect("a report");
+    assert_eq!(report::validate(&r), Vec::<String>::new());
+    assert_eq!(r["run"]["t0_source"], "run_ended_early");
+    let b = &r["run"]["ended_early"];
+    assert_eq!(b["kind"], "crash");
+    assert!(b["text"].as_str().unwrap().starts_with(why) && b["text"].as_str().unwrap().contains("No shot had been measured before the end of the run"), "{b}");
+    assert_eq!(b["memory"]["private_commit_gib"]["status"], "measured", "{b}");
+    let codes: Vec<String> = r["validity"]["flags"].as_array().unwrap().iter().map(|f| f["code"].as_str().unwrap().to_string()).collect();
+    assert!(codes.contains(&"RUN_ENDED_EARLY".to_string()) && !codes.contains(&"COMMIT_GUARD_STOP".to_string()), "{codes:?}");
+    // the warm-up the crash cut short: one true statement, not "no warm-up" next to "after a warm-up"
+    assert!(!codes.contains(&"WARM_THEN_MEASURE".to_string()), "{codes:?}");
+    let nw = r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == "SHADER_CACHE_NOT_WARM").expect("cache cold");
+    assert!(nw["detail"].as_str().unwrap().contains("was started and cut short when the game crashed"), "{nw}");
+    assert_eq!(r["shader_cache"]["warm_then_measure"]["finished"], json!(false));
+    let md = summarize::summarize(&r);
+    assert!(md.contains(&format!("> **{why}")) && md.contains("Game process from the launch to the end of the run"), "{md}");
+    assert!(md.contains("Warm-up cut short") && !md.contains("Measured after a warm-up"), "{md}");
+    let html = htmlreport::render(&r, &Default::default());
+    assert!(html.contains("The game crashed before the measured shots") && html.contains("RUN_ENDED_EARLY"), "the HTML says why");
+    let ram = score::game_ram(&r).expect("the memory up to the end");
+    assert!(ram.label.contains("from the launch to the end of the run"), "{}", ram.label);
+    assert!(r["shots"].as_array().unwrap().iter().all(|s| s["valid"] == json!(false)));
+    assert!(!md.to_lowercase().contains("invalid"), "no verdict words");
 }
 
 /// 1.4.0: a path that names a time of day gets run/shot `time_of_day` as plain data: no flag when

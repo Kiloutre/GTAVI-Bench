@@ -33,6 +33,9 @@ pub struct Options {
     pub failure: Option<String>,
     /// "GTAVI-Bench 0.3.0", for the image's footer
     pub tool: String,
+    /// The port as the run knew it (`provenance.layer`: profile id, identity), so even a run with
+    /// no report is named by its port (1.0.24: "GTAVI-Bench layer.html", "unknown port")
+    pub layer: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -303,8 +306,11 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
     let Some(mut rep) = rep else {
         // no report: a small HTML that says why; every raw file stays
         let id = run_dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        let stub = json!({"schema": "gtavi-bench/no-report", "run": {"run_id": id}, "notes": [opt.failure.clone().unwrap_or_else(|| "the run did not produce a report".into())],
+        let mut stub = json!({"schema": "gtavi-bench/no-report", "run": {"run_id": id}, "notes": [opt.failure.clone().unwrap_or_else(|| "the run did not produce a report".into())],
             "validity": {"valid": false, "flags": []}});
+        if let Some(l) = opt.layer.as_ref().filter(|l| l.is_object()) {
+            stub["provenance"] = json!({"layer": l});
+        }
         fin.raw_kept = true;
         fin.raw_note = format!("This run produced no report ({}). Every raw file is kept in {}.", opt.failure.as_deref().unwrap_or("reason not recorded"),
             if names.is_some() { "data/" } else { "the run folder" });
@@ -597,7 +603,7 @@ mod tests {
     }
 
     fn opts(keep: bool, video: bool, mosaic: bool) -> Options {
-        Options { keep_raw: keep, stills_mosaic: mosaic, video, run_ok: true, report_problems: false, failure: None, tool: "GTAVI-Bench test".into() }
+        Options { keep_raw: keep, stills_mosaic: mosaic, video, run_ok: true, report_problems: false, failure: None, tool: "GTAVI-Bench test".into(), layer: None }
     }
 
     fn top(d: &Path) -> Vec<String> {

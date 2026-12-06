@@ -46,6 +46,57 @@ pub fn find_in_log(text: &str) -> Option<(String, Option<String>, String)> {
     None
 }
 
+/// The fault as the port's log first shows it (1.0.24): its first "first-chance exception" line,
+/// else its "unhandled exception" line, with the time of the last stamped line before it (the
+/// fault lines carry no stamp of their own), as UTC epoch seconds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fault {
+    pub line: String,
+    /// the stamp of the last line before it ("2026-12-06T06:07:11.878340Z ..."), epoch seconds
+    pub after_t: Option<f64>,
+    /// that stamp as written (HH:MM:SS UTC)
+    pub after_stamp: Option<String>,
+}
+
+fn line_stamp(l: &str) -> Option<(f64, String)> {
+    let s = l.split_whitespace().next()?;
+    let t = chrono::NaiveDateTime::parse_from_str(s.trim_end_matches('Z'), "%Y-%m-%dT%H:%M:%S%.f").ok()?;
+    Some((t.and_utc().timestamp_micros() as f64 / 1e6, t.format("%H:%M:%S").to_string()))
+}
+
+/// [`Fault`] of a log, when it has a fault line.
+pub fn first_fault(text: &str) -> Option<Fault> {
+    let mut last: Option<(f64, String)> = None;
+    let mut unhandled: Option<Fault> = None;
+    for l in text.lines() {
+        if let Some(st) = line_stamp(l) {
+            last = Some(st);
+            continue;
+        }
+        let f = || Fault { line: l.trim().to_string(), after_t: last.as_ref().map(|x| x.0), after_stamp: last.as_ref().map(|x| x.1.clone()) };
+        if l.contains("first-chance exception") {
+            return Some(f());
+        }
+        if unhandled.is_none() && l.contains("unhandled exception") {
+            unhandled = Some(f());
+        }
+    }
+    unhandled
+}
+
+/// The sentence on the fault's time: from the port's log when it has a fault line (the process
+/// may end long after, its own crash handler running: HITMAN-V7 on 1.0.23 faulted about 1 s after
+/// its window opened and ended 33 s after), against the process's exit.
+pub fn fault_sentence(f: &Fault, window_t: Option<f64>, exit_after_window_s: Option<f64>) -> String {
+    let when = match (f.after_t, window_t) {
+        (Some(t), Some(w)) => format!(" about {} s after its window opened (right after its line stamped {} UTC)", ((t - w).max(0.0)).round() as i64, f.after_stamp.as_deref().unwrap_or("?")),
+        (Some(_), None) => format!(" right after its line stamped {} UTC", f.after_stamp.as_deref().unwrap_or("?")),
+        _ => String::new(),
+    };
+    let exit = exit_after_window_s.map(|s| format!("; the process ended {} s after its window opened (the game's own crash handling ran in between)", s.round() as i64)).unwrap_or_default();
+    format!(" The port's log shows the fault{when}: \"{}\"{exit}.", f.line)
+}
+
 /// An exit code that ended the process from outside ([`TERMINATE_CODES`]).
 pub fn is_terminate_code(code: u32) -> bool {
     TERMINATE_CODES.contains(&code)
@@ -168,5 +219,25 @@ mod tests {
         assert!(detect(Some(0xFFFF_FFFF), LINE).is_some());
         let d = detect_with_dump(Some(0xFFFF_FFFF), "", Some("victory.exe.1234.dmp")).unwrap();
         assert!(d.message(None, "loading").ends_with("Crash dump: victory.exe.1234.dmp."), "{}", d.message(None, "loading"));
+    }
+
+    /// HITMAN-V7 on 1.0.23 (2026-12-06 07:06): the fault about 1 s after the window, the process
+    /// ended 33 s after it; the fault lines carry no stamp, the line before them does.
+    #[test]
+    fn the_fault_time_comes_from_the_log_not_the_exit() {
+        let log = "2026-12-06T06:07:11.632649Z  INFO victory_loader::windows: imports bound\n\
+                   2026-12-06T06:07:11.878340Z  INFO victory_hle::modules::lifecycle: title window fitted\n\
+                   VIctory: first-chance exception 0xc0000005 at victory-image-b99f876b74d4a77f.dll+0x2215c35 (write 0x0: nothing mapped there)\n\
+                   VIctory: unhandled exception 0xc0000005 at victory-image-b99f876b74d4a77f.dll+0x2215c35 (write 0x0: nothing mapped there)\n\
+                   2026-12-06T06:07:44.349739Z  INFO title: BacktraceBreakpad\n";
+        let f = first_fault(log).unwrap();
+        assert!(f.line.starts_with("VIctory: first-chance exception 0xc0000005"), "{f:?}");
+        assert_eq!(f.after_stamp.as_deref(), Some("06:07:11"));
+        let stamp = f.after_t.unwrap();
+        let s = fault_sentence(&f, Some(stamp - 0.9), Some(33.0));
+        assert!(s.contains("about 1 s after its window opened (right after its line stamped 06:07:11 UTC)") && s.contains("ended 33 s after its window opened"), "{s}");
+        assert!(first_fault("2026-12-06T06:07:11.878340Z  INFO fine\n").is_none());
+        // only an unhandled line: that one
+        assert!(first_fault(LINE).unwrap().line.contains("unhandled exception"));
     }
 }

@@ -4,6 +4,21 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [Unreleased]
+
+Verified in game on 1.0.23 (unchanged here): a larp run stopped by the commit guard got its report (reason first, port named larp, memory shown, "free after" 34.3 GiB 1.1 s after the stop); MiniVI's present capture got 692 of 692 presents. **Nothing new below has been run in game.**
+
+- **Every run that ends early gets its report**, not only one the commit guard stopped: a crash, the port's process ending or closed from outside, a timeout. The HTML and the card name the port (HITMAN-V7's crash on 1.0.23 gave "GTAVI-Bench layer.html", "Port: unknown port", "RAM committed: not measured" with 41 memory samples, and no summary.md), the reason comes first (new warning `RUN_ENDED_EARLY`, report field `run.ended_early`, `run.t0_source` `run_ended_early`), the game's memory from the launch to the end is shown, and every shot is "not measured". A cancel by the user still writes no report. Even a run with no report at all now names its port.
+- **A crash's time comes from the port's log when it shows the fault.** HITMAN-V7 faulted about 1 s after its window opened, yet Bench said "33 s after" (the process exit, after the game's own crash handler ran). The message now gives the log's first-chance exception line and its time, and the exit time after it.
+- **The memory part of the score agrees with the report.** A run stopped before its shots said "Memory: not measured: no game-process memory measurement" next to the memory figures; it is now scored from the launch to the stop (or the end), with that window in its note.
+- **A score part with no data is "not measured", never a full mark.** The streaming part gave "2000 points EXCELLENT" on a run with no measured shot (an unmeasured streaming shot counted as streamed in). Checked for every part.
+- **"Shots measured before the stop keep their numbers" only when there are such shots;** otherwise "No shot had been measured before the stop (0 of 4)". The command line, the results screen and the report use the same words.
+- **A warm-up cut short says so once.** A run stopped during "Warm shaders and run" showed both "no warm-up pass ran" and "measured after a warm-up"; now one line: the warm-up in this game process was started and cut short. `shader_cache.warm_then_measure.finished` is false then.
+- **A console host is not "another process of the port".** larp started with `--console` showed "1 other process of the port 0.0 GiB"; conhost.exe is now named as the port's console window.
+- **The follow-on warnings of a run that ended early name the end as their cause** (CAMERA_NOT_PINNED, SEGMENT_INCOMPLETE, MEMORY_NOT_SAMPLED, FOCUS_UNAVAILABLE, NO_VALID_SHOTS, UNGRACEFUL_EXIT), e.g. "no camera pin: the commit guard stopped the run before the camera was pinned". Each is still shown with its reason.
+- **The command line ends with where to look:** the result image, the stills mosaic, the HTML report, and summary.md (in `data\` with `--keep-raw`). No file moved.
+- **run.json records the present capture's ETW session name** (`external_tools.present_etw.session`).
+
 ## [1.0.23] - 2026-12-06
 
 Verified in game on 1.0.22 (and unchanged here): the commit guard fired on larp at 7.33 GiB free with the floor at 8192 MiB, ended larp in under a second and the PC got its memory back; MiniVI's shader cache read Warm after a run (the cache verdict fix). **Nothing new in this version has been run in game.**

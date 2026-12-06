@@ -1523,6 +1523,8 @@ fn finalize_folder(ctx: &Ctx, o: &Outcome) -> Option<RunFiles> {
         keep_raw: ctx.keep_raw, stills_mosaic: ctx.stills_mosaic, video: ctx.video, run_ok: o.ok,
         failure: o.reason.clone().or_else(|| o.failure.clone()), tool: format!("GTAVI-Bench {}", crate::real::VERSION),
         report_problems: !o.report_problems.is_empty(),
+        layer: Some(json!({"name": ctx.profile.title, "profile": {"id": ctx.profile.id},
+                           "identity": if ctx.layer_identity.is_object() { ctx.layer_identity.clone() } else { Value::Null }})),
     });
     Some(fin.to_dto())
 }
@@ -1541,8 +1543,9 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
     } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
         // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict: the shots measured keep their numbers)
-        format!("{r} {} of {} shots measured.", o.shots_valid, o.shots_total)
+        // warning, never a verdict); 1.0.24: "keep their numbers" only when shots were measured,
+        // the same words as the report's
+        bench_core::report::guard_text(r, o.shots_valid as usize, o.shots_total as usize)
     } else if o.ok {
         // 1.0.19: measured, never "valid" (a shot counts as measured when it has frame times)
         format!("Done: {} of {} shots measured.{}", o.shots_valid, o.shots_total, report_problems_note(&o.report_problems))
@@ -2060,6 +2063,9 @@ impl ExtTools {
             if let Some(r) = self.etw_info.get("rights") {
                 info["rights"] = r.clone();
             }
+            if let Some(s) = self.etw_info.get("session") {
+                info["session"] = s.clone();
+            }
             self.etw_info = info;
             if trace.is_null() {
                 trace = t;
@@ -2118,10 +2124,11 @@ fn native_presents(coll: &Value, presentmon_running: bool, pid: u32) -> (Option<
         return (None, json!({"status": "no_rights", "reason": format!("{why}; {ETW_HOW_TO}"), "rights": rights_v}));
     }
     match etw::PresentCapture::start(pid) {
-        Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v})),
+        // 1.0.24: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
+        Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v, "session": etw::session_name()})),
         Err(e) => {
             let reason = if e.status() == "no_rights" { format!("{}; {ETW_HOW_TO}", e.reason()) } else { e.reason().to_string() };
-            (None, json!({"status": e.status(), "reason": reason, "rights": rights_v}))
+            (None, json!({"status": e.status(), "reason": reason, "rights": rights_v, "session": etw::session_name()}))
         }
     }
 }
@@ -5718,8 +5725,19 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         let code = proc.exit_code();
         match bench_core::crash::detect_with_dump(code, &text, dump.as_deref()) {
             Some(c) => {
-                let msg = c.message(after, stage);
-                ev.ev(c.record(Some(&log_shown.to_string_lossy())));
+                // 1.0.24: when the port's log shows the fault, its time and line (the process may end
+                // long after, the game's own crash handler running); the exit time otherwise
+                let fault = bench_core::crash::first_fault(&text);
+                let msg = match &fault {
+                    Some(f) => format!("{}{}", c.message(None, stage), bench_core::crash::fault_sentence(f, window_opened_t.get(), after)),
+                    None => c.message(after, stage),
+                };
+                let mut rec = c.record(Some(&log_shown.to_string_lossy()));
+                if let Some(f) = &fault {
+                    rec["fault_line"] = json!(f.line);
+                    rec["fault_after_t"] = json!(f.after_t);
+                }
+                ev.ev(rec);
                 format!("{msg} Crash log: {}", log_shown.to_string_lossy())
             }
             None => {
@@ -6197,8 +6215,16 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }
-        out.reason = Some(failure.unwrap_or_else(|| "the path did not start".into()));
-        return out;
+        // 1.0.24: every run that ends early (a crash, the port closed, a timeout) gets its report as a
+        // guard-stopped one does: the port named, the reason first, the memory sampled, the shots
+        // "not measured"; a cancel by the user does not (it asked for nothing more)
+        let reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
+        if cancelled() || reason == "cancelled" {
+            out.reason = Some(reason);
+            return out;
+        }
+        ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(&reason), "text": reason}));
+        out.reason = Some(reason);
     }
     out.warm_summary = warm_sum.borrow().clone();
     write_report(ctx, &run_dir, &mut out, failure, warmup_pass);
@@ -6206,6 +6232,23 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         finish_portwatch(ctx, &run_dir, evidence, evidence_shot.as_deref(), evidence_error.as_deref(), &mut out);
     }
     out
+}
+
+/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.24): "crash"
+/// (bench_core::crash), "closed_from_outside", "ended", "timeout" or "failed".
+fn early_end_kind(reason: &str) -> &'static str {
+    let r = reason.to_ascii_lowercase();
+    if r.starts_with("the game crashed") {
+        "crash"
+    } else if r.contains("closed from outside") {
+        "closed_from_outside"
+    } else if r.starts_with("the port's process") {
+        "ended"
+    } else if r.starts_with("title_not_reached") || r.contains("timed out") || r.contains("timeout") {
+        "timeout"
+    } else {
+        "failed"
+    }
 }
 
 fn add_flag(out: &mut Outcome, code: &str) {

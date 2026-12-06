@@ -319,16 +319,24 @@ fn gib(b: u64) -> String {
 impl GuardStop {
     /// The run's reason in plain words (results screen, CLI, the HTML).
     pub fn message(&self) -> String {
-        let who = match self.held.first() {
+        // a console host (conhost.exe, a port started with a console) is named as such, not counted
+        // as a process of the port (1.0.24: larp's "1 other process of the port 0.0 GiB")
+        let (consoles, port): (Vec<&Held>, Vec<&Held>) = self.held.iter().partition(|h| h.is_console_host());
+        let who = match port.first() {
             Some(h) => {
                 let mut s = format!("{} (PID {}) held {} of private commit", h.name_or_pid(), h.pid, gib(h.private_bytes));
-                let others: u64 = self.held.iter().skip(1).map(|h| h.private_bytes).sum();
-                if self.held.len() > 1 {
-                    s.push_str(&format!(", {} other process{} of the port {}", self.held.len() - 1,
-                                        if self.held.len() == 2 { "" } else { "es" }, gib(others)));
+                let others: u64 = port.iter().skip(1).map(|h| h.private_bytes).sum();
+                if port.len() > 1 {
+                    s.push_str(&format!(", {} other process{} of the port {}", port.len() - 1,
+                                        if port.len() == 2 { "" } else { "es" }, gib(others)));
+                }
+                if !consoles.is_empty() {
+                    let c: u64 = consoles.iter().map(|h| h.private_bytes).sum();
+                    s.push_str(&format!(", its console window{} (conhost.exe) {}", if consoles.len() == 1 { "" } else { "s" }, gib(c)));
                 }
                 s
             }
+            None if !consoles.is_empty() => "only the port's console window (conhost.exe) was left in its Job".into(),
             None => "the port's processes could not be read".into(),
         };
         let ended = if self.ended { "Bench ended the port's processes at once (no time for a graceful close)" } else { "Bench could not end the port's processes" };
@@ -337,9 +345,11 @@ impl GuardStop {
             (Some(b), None) => format!("; {} free after", gib(b)),
             _ => String::new(),
         };
+        // what the shots kept is added by the runner and the report, which know whether any was
+        // measured (bench_core::report::guard_text)
         format!("{MESSAGE_START}: free system commit (what Windows can still promise programs, \
-                 memory plus page file) stayed under {} ({} free of {} at the stop); {who}. {ended}{after}. Shots measured before the stop keep \
-                 their numbers.", gib(self.floor_bytes), gib(self.free_bytes), gib(self.limit_bytes))
+                 memory plus page file) stayed under {} ({} free of {} at the stop); {who}. {ended}{after}.",
+                gib(self.floor_bytes), gib(self.free_bytes), gib(self.limit_bytes))
     }
 
     /// The run's `commit-guard-stop` event (events.jsonl; the report's flag reads it).
@@ -353,6 +363,12 @@ impl GuardStop {
 }
 
 impl Held {
+    /// Windows' console window host, which a console program (a port started with `--console`)
+    /// gets in its Job: not a process of the port.
+    pub fn is_console_host(&self) -> bool {
+        self.name.eq_ignore_ascii_case("conhost.exe")
+    }
+
     fn name_or_pid(&self) -> String {
         if self.name.is_empty() { format!("process {}", self.pid) } else { self.name.clone() }
     }
@@ -627,6 +643,14 @@ mod tests {
         let at_stop_only = GuardStop { free_after_bytes: None, free_after_s: None, ..g.clone() };
         assert!(!at_stop_only.message().contains("free after") && !at_stop_only.message().contains("s after"), "{}", at_stop_only.message());
         assert!(!m.to_lowercase().contains("invalid"), "a warning, never a verdict: {m}");
+        // what the shots kept is said by the runner and the report, which know (1.0.24)
+        assert!(!m.contains("keep their numbers"), "{m}");
+        // a console host is named as such, not counted as a process of the port (larp --console)
+        let with_console = GuardStop { held: vec![g.held[0].clone(), Held { pid: 7000, name: "conhost.exe".into(), private_bytes: G / 100 }], ..g.clone() };
+        let mc = with_console.message();
+        assert!(!mc.contains("other process") && mc.contains("its console window (conhost.exe) 0.0 GiB"), "{mc}");
+        let two = GuardStop { held: vec![g.held[0].clone(), Held { pid: 7001, name: "helper.exe".into(), private_bytes: G }, Held { pid: 7000, name: "CONHOST.EXE".into(), private_bytes: 0 }], ..g.clone() };
+        assert!(two.message().contains(", 1 other process of the port 1.0 GiB, its console window (conhost.exe) 0.0 GiB"), "{}", two.message());
         let r = g.record();
         assert_eq!(r["event"], "commit-guard-stop");
         assert_eq!(r["flag"], FLAG);
