@@ -89,7 +89,7 @@ image is found in the process by the camera map's bytes) and work the same on ev
 | `leonida`, `jaxe` | `<P>_OUTPUT` | `<P>_DLSS_QUALITY=quality` (value names unverified) | refused | refused | yes (no switch set) | yes (no switch set) | `--console series-x` |
 | `jaxe-amd` | `JAXE_OUTPUT` | refused | `JAXE_FSR_4K` | refused | yes | yes | yes |
 | `larp` | `LARP_RESOLUTION=3840x2160` | `LARP_UPSCALER=dlss` + `LARP_UPSCALER_SCALE=0.6667` | refused (its README asks for an NVIDIA card) | refused | `LARP_FRAME_GENERATION=off` | left to the layer (no switch) | `--console series-x` |
-| `minivi-v2` | `LARP_RESOLUTION=3840x2160` | `LARP_UPSCALER=dlss` + `LARP_UPSCALER_SCALE=0.6667` | `LARP_UPSCALER=fsr` + `LARP_UPSCALER_SCALE=0.6667` | refused | `LARP_FRAME_GENERATION=off` | `LARP_HW_RT=0` / `1` | `--console series-x` |
+| `minivi-v2` | `LARP_RESOLUTION=3840x2160` | `LARP_UPSCALER=dlss` + `LARP_UPSCALER_SCALE=0.6667` | `LARP_UPSCALER=fsr` + `LARP_UPSCALER_SCALE=0.6667` | refused | `LARP_FRAME_GENERATION=off` | `LARP_HW_RT=0` (the layer's default is 1, hardware DXR) | `--console series-x` |
 
 "Refused" means the PortWatch gate stops the run with the reason before it starts; it never
 substitutes another upscaler or mode.
