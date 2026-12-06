@@ -32,6 +32,7 @@ pub mod preloadcap;
 pub mod profset;
 pub mod pyfmt;
 pub mod ready;
+pub mod relaunch;
 pub mod title;
 pub mod report;
 pub mod resample;

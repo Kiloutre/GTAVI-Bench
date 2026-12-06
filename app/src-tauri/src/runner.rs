@@ -1483,8 +1483,104 @@ fn execute(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc
             report_path: None, shots: vec![], private_commit_peak_gib: None, working_set_peak_gib: None, flags: vec!["CANCELLED".into()], flag_details: vec![],
             loading: vec![], loading_cache: None, result: None, not_exact: None };
     }
-    let r = run_once(ctx, ctl, sink, delivery, folder, false, warmed, warm_prev);
+    let r = run_with_relaunch(ctx, ctl, sink, delivery, folder, false, warmed, warm_prev);
     finish(ctx, ctl, r, "")
+}
+
+/// [`run_once`], and once more when the port crashed before the game world on its first start
+/// (1.0.24, [`bench_core::relaunch`]): the first start's files go into `attempt-1` inside the same
+/// run folder, the second start goes on there with the same plan, settings, cache and port home
+/// (as the first start left them), a fresh save copy and its own process, Job, guards, recorder
+/// and watchdog. A second crash ends the run as a crash does, and its failure names both.
+fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str, warmup_pass: bool,
+                     warmup_before: Option<bool>, warm_prev: Option<Value>) -> Outcome {
+    let mut first = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev.clone(), None);
+    // 1.0.25: the first start's early-end report, held for a second start that then did not happen
+    // (a Stop while the first start's files were moved writes none: the user asked for nothing more)
+    let report_due = |mut o: Outcome| -> Outcome {
+        if let (Some(failure), Some(ev)) = (o.early_report_due.take(), o.ev.clone()) {
+            if !ctl.cancel.load(Ordering::SeqCst) {
+                let reason = o.reason.clone().unwrap_or_else(|| "the path did not start".into());
+                let dir = o.run_dir.clone();
+                early_report(ctx, &dir, &mut o, &ev, &reason, failure, warmup_pass);
+            }
+        }
+        o
+    };
+    let Some(end) = first.attempt_end.clone() else { return report_due(first) };
+    let facts = relaunch_facts(ctx, ctl, &end);
+    let Some(ev) = first.ev.clone() else { return report_due(first) };
+    if let Err(why) = bench_core::relaunch::decide(&facts) {
+        // only a crash says why it was not followed by another start (anything else is as before)
+        if end.ending == bench_core::relaunch::Ending::Crashed {
+            ev.ev(json!({"event": "relaunch-skipped", "why": why}));
+        }
+        return report_due(first);
+    }
+    if ctl.helper_failure.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        return report_due(first);
+    }
+    // the first start's files into attempt-1, under its log's lock (a late record of the first start
+    // goes there too, never into the second start's files); all or nothing
+    let dir = first.run_dir.clone();
+    let to = dir.join(bench_core::relaunch::ATTEMPT_DIR);
+    let moved = match ev.moving_to(&to, || move_attempt(&dir, &to)) {
+        Ok(m) => m,
+        Err(why) => {
+            ev.ev(json!({"event": "relaunch-skipped", "why": format!("the first start's files could not be moved aside, so they are kept as they are: {why}")}));
+            return report_due(first);
+        }
+    };
+    // a Stop during the move ends the run for good: the first start's files go back where they were
+    if ctl.cancel.load(Ordering::SeqCst) {
+        let _ = ev.moving_to(&dir, || move_back(&dir, &to, &moved));
+        return first;
+    }
+    // the second start goes ahead: the first start writes no report (its files are kept as they are)
+    first.early_report_due = None;
+    let first_events: Vec<Value> = std::fs::read_to_string(to.join("events.jsonl")).unwrap_or_default().lines()
+        .filter_map(|l| serde_json::from_str(l).ok()).collect();
+    let info = Relaunch { run_dir: dir, first: end, first_events, moved };
+    let mut second = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev, Some(&info));
+    // the second start crashed as well: the run ends as a crash does, naming both
+    if second.attempt_end.as_ref().is_some_and(|e| e.ending == bench_core::relaunch::Ending::Crashed) {
+        // (its early-end report already names both: run_once adds the sentence there)
+        let also = info.first.crash.also_first();
+        second.reason = second.reason.map(|r| if r.contains(&also) { r } else { format!("{r} {also}") });
+        second.failure = second.failure.map(|r| if r.contains(&also) { r } else { format!("{r} {also}") });
+    }
+    second
+}
+
+/// Move every entry of the run folder into `to` (made here). All or nothing: on a failure what
+/// moved goes back. Returns the names moved.
+fn move_attempt(run_dir: &Path, to: &Path) -> Result<Vec<String>, String> {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", bench_core::relaunch::ATTEMPT_DIR))?;
+    let name_of_to = to.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    let entries: Vec<_> = std::fs::read_dir(run_dir).map_err(|e| e.to_string())?.filter_map(|e| e.ok())
+        .filter(|e| e.file_name() != name_of_to).collect();
+    let mut moved: Vec<String> = vec![];
+    for e in entries {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if let Err(err) = crate::resultfile::rename_retry(&e.path(), &to.join(&name), crate::resultfile::RENAME_RETRY) {
+            let _ = move_back(run_dir, to, &moved);
+            return Err(format!("{name}: {err}"));
+        }
+        moved.push(name);
+    }
+    Ok(moved)
+}
+
+/// Undo [`move_attempt`]: the names back from `to` into the run folder, then `to` itself when empty.
+fn move_back(run_dir: &Path, to: &Path, moved: &[String]) -> Result<(), String> {
+    let mut failed = vec![];
+    for name in moved.iter().rev() {
+        if crate::resultfile::rename_retry(&to.join(name), &run_dir.join(name), crate::resultfile::RENAME_RETRY).is_err() {
+            failed.push(name.clone());
+        }
+    }
+    let _ = std::fs::remove_dir(to); // only when empty
+    if failed.is_empty() { Ok(()) } else { Err(format!("left in {}: {}", bench_core::relaunch::ATTEMPT_DIR, failed.join(", "))) }
 }
 
 /// "Warm up shaders" (launcher) / `--warmup-only` (CLI): the run's own warm-up pass (launch,
@@ -1494,7 +1590,7 @@ fn execute(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc
 /// had no failure and either closed gracefully or grew the shader cache (the same bar
 /// [`execute`] uses before a measured run).
 fn warm_only(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str) -> RunResult {
-    let w = run_once(ctx, ctl, sink, delivery, &format!("{folder}-warmup"), true, None, None);
+    let w = run_with_relaunch(ctx, ctl, sink, delivery, &format!("{folder}-warmup"), true, None, None);
     let cancelled = ctl.cancel.load(Ordering::SeqCst);
     let ok = !cancelled && w.failure.is_none() && (w.graceful || w.warm_cache_grew);
     let (status, message) = if cancelled {
@@ -1543,7 +1639,7 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
     } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
         // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict); 1.0.24: "keep their numbers" only when shots were measured,
+        // warning, never a verdict); 1.0.25: "keep their numbers" only when shots were measured,
         // the same words as the report's
         bench_core::report::guard_text(r, o.shots_valid as usize, o.shots_total as usize)
     } else if o.ok {
@@ -1756,6 +1852,37 @@ struct Outcome {
     /// The report says closest PortWatch (`run.preset.match`), planned before the launch or found
     /// after the run (DLSS_UNAVAILABLE, PORTWATCH_OUTPUT_NOT_4K): its mismatches
     pw_closest: Option<Vec<portwatch::Mismatch>>,
+    /// 1.0.24: this start's event log (a relaunch moves the start's files aside under its lock)
+    ev: Option<EventLog>,
+    /// 1.0.24: how the port's process ended when it ended by itself during the run's waits and
+    /// steps (not by the run's own close): what decides one more start
+    attempt_end: Option<AttemptEnd>,
+    /// 1.0.25: a first start that crashed before the game world and will be started once more
+    /// writes no early-end report of its own (its files go into attempt-1 as 1.0.24 keeps them);
+    /// should the second start not happen after all, [`run_with_relaunch`] writes it from this
+    /// (the failure handed to the report)
+    early_report_due: Option<Option<String>>,
+}
+
+/// 1.0.24: a start of the port that ended by itself ([`bench_core::relaunch`]).
+#[derive(Clone, Debug)]
+struct AttemptEnd {
+    ending: bench_core::relaunch::Ending,
+    world_reached: bool,
+    /// the crash in the warning's words (the exception is empty when there was no crash)
+    crash: bench_core::relaunch::FirstCrash,
+    /// the crash or port-ended event as recorded
+    record: Value,
+}
+
+/// 1.0.24: what the second start of a run knows about the first.
+struct Relaunch {
+    run_dir: PathBuf,
+    first: AttemptEnd,
+    /// the first start's events (events.jsonl), copied into the second start's as `attempt-event` records
+    first_events: Vec<Value>,
+    /// the entries moved into `attempt-1`
+    moved: Vec<String>,
 }
 
 /// The results screen's loading lines from the report's `run.loading`: each phase's time and its
@@ -1821,6 +1948,19 @@ fn warmup_line(w: &Value) -> Option<LoadingPhase> {
     Some(LoadingPhase { label, seconds: w["duration_s"].as_f64(), detail: d.join("; ") })
 }
 
+/// Whether the shader cache folder holds any file besides the tool's stamp (stops at the first one).
+fn has_any_file(dir: &Path) -> bool {
+    fn walk(d: &Path, top: bool) -> bool {
+        let Ok(rd) = std::fs::read_dir(d) else { return false };
+        rd.filter_map(|e| e.ok()).any(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => walk(&e.path(), false),
+            Ok(_) => !(top && e.file_name().to_string_lossy() == shadercache::STAMP),
+            Err(_) => false,
+        })
+    }
+    walk(dir, true)
+}
+
 /// Bytes of every file under the shader cache folder, the tool's stamp left out.
 fn cache_bytes(dir: &Path) -> u64 {
     fn walk(d: &Path, top: bool) -> u64 {
@@ -1846,14 +1986,35 @@ struct EventLog {
     /// `data/`): from then on records are only appended to a file that exists, at the top or in
     /// `data/`, never a new `events.jsonl` beside the report (1.0.19).
     sealed: Arc<AtomicBool>,
+    /// 1.0.24: the port's start this log belongs to, from the second on (each record gets
+    /// `"attempt": n`); None for a run's only start (its records are as before)
+    attempt: Option<u32>,
+    /// Behind `lock`: where this log writes once its start's files were moved aside for the next
+    /// start (`<run>\attempt-1`, [`move_attempt`]): a late record of the first start never lands
+    /// in the second start's files
+    moved_to: Arc<Mutex<Option<PathBuf>>>,
 }
 
 impl EventLog {
     fn new(dir: PathBuf) -> Self {
-        Self { dir, lock: Arc::new(Mutex::new(())), sealed: Default::default() }
+        Self { dir, lock: Arc::new(Mutex::new(())), sealed: Default::default(), attempt: None, moved_to: Default::default() }
+    }
+    fn with_attempt(mut self, attempt: Option<u32>) -> Self {
+        self.attempt = attempt;
+        self
     }
     fn seal(&self) {
         self.sealed.store(true, Ordering::SeqCst);
+    }
+    /// Run `f` (which moves this log's files to `to`) under the log's lock; when it succeeds, later
+    /// records go to `to`.
+    fn moving_to<T>(&self, to: &Path, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let r = f();
+        if r.is_ok() {
+            *self.moved_to.lock().unwrap_or_else(|e| e.into_inner()) = Some(to.to_path_buf());
+        }
+        r
     }
     fn write(&self, file: &str, mut rec: Value) -> Value {
         if rec.get("t").is_none() {
@@ -1864,13 +2025,18 @@ impl EventLog {
             }
             rec = Value::Object(m);
         }
+        if let (Some(n), Some(o)) = (self.attempt, rec.as_object_mut()) {
+            o.entry("attempt").or_insert(json!(n));
+        }
         // never panics on a poisoned lock: the fatal-error handler writes through here while unwinding
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        let moved = self.moved_to.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let dir = moved.as_deref().unwrap_or(&self.dir);
         let f = if self.sealed.load(Ordering::SeqCst) {
             let open = |p: PathBuf| std::fs::OpenOptions::new().append(true).open(p);
-            open(self.dir.join(file)).or_else(|_| open(self.dir.join(crate::resultfile::DATA).join(file)))
+            open(dir.join(file)).or_else(|_| open(dir.join(crate::resultfile::DATA).join(file)))
         } else {
-            std::fs::OpenOptions::new().create(true).append(true).open(self.dir.join(file))
+            std::fs::OpenOptions::new().create(true).append(true).open(dir.join(file))
         };
         if let Ok(mut f) = f {
             let _ = writeln!(f, "{}", rec);
@@ -2124,7 +2290,7 @@ fn native_presents(coll: &Value, presentmon_running: bool, pid: u32) -> (Option<
         return (None, json!({"status": "no_rights", "reason": format!("{why}; {ETW_HOW_TO}"), "rights": rights_v}));
     }
     match etw::PresentCapture::start(pid) {
-        // 1.0.24: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
+        // 1.0.25: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
         Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v, "session": etw::session_name()})),
         Err(e) => {
             let reason = if e.status() == "no_rights" { format!("{}; {ETW_HOW_TO}", e.reason()) } else { e.reason().to_string() };
@@ -3065,7 +3231,7 @@ fn mark_warmup_started(ctx: &Ctx, layer_sha: &str, prof_id: &str, ev: &EventLog)
 }
 
 fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str, warmup_pass: bool, warmup_before: Option<bool>,
-            warm_prev: Option<Value>) -> Outcome {
+            warm_prev: Option<Value>, relaunch: Option<&Relaunch>) -> Outcome {
     let prof = &ctx.profile;
     let caps = prof.capabilities().clone();
     // defect 29: the profile's close request (longroad, ReVIctory and Leonida end only on SC_CLOSE)
@@ -3158,9 +3324,14 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     let f = |v: &Value, k: &str| v[k].as_f64().unwrap_or(0.0);
     let coll = ctx.cfg["collectors"].clone();
 
-    let mut run_dir = ctx.out_root.join(folder);
+    // 1.0.24: the second start of a run goes on in the same run folder (the first start's files
+    // were moved into attempt-1 inside it)
+    let mut run_dir = match relaunch {
+        Some(r) => r.run_dir.clone(),
+        None => ctx.out_root.join(folder),
+    };
     let mut n = 1;
-    while run_dir.exists() {
+    while relaunch.is_none() && run_dir.exists() {
         n += 1;
         run_dir = ctx.out_root.join(format!("{folder}-{n}"));
     }
@@ -3169,8 +3340,19 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         out.reason = Some(format!("the run folder could not be made: {e}"));
         return out;
     }
-    let ev = EventLog::new(run_dir.clone());
+    let ev = EventLog::new(run_dir.clone()).with_attempt(relaunch.map(|_| 2));
     *pr.ev.borrow_mut() = Some(ev.clone());
+    out.ev = Some(ev.clone());
+    if let Some(r) = relaunch {
+        // the first start's events first, each as it was, marked with its start; then why this
+        // start, and the warning the report and the card show (Bench warns, it never invalidates)
+        for e in &r.first_events {
+            ev.ev(json!({"event": "attempt-event", "attempt": 1, "t": e.get("t").cloned().unwrap_or(Value::Null), "record": e}));
+        }
+        ev.ev(json!({"event": "relaunch", "attempt": 2, "first_start": r.first.record, "first_start_files": bench_core::relaunch::ATTEMPT_DIR,
+                     "moved": r.moved, "cache_was_empty": r.first.crash.cache_was_empty,
+                     "rule": "the port crashed before the game world on its first start: Bench starts it once more, once per run"}));
+    }
     let rel = Relabel::new(&[("run", &run_dir), ("cache", &ctx.cache_dir), ("home", &ctx.home),
         ("layer", ctx.layer_exe.parent().unwrap_or(Path::new(""))), ("game", ctx.game_exe.parent().unwrap_or(Path::new(""))), ("output", &ctx.out_root)]);
     let save_dir = run_dir.join("data");
@@ -3212,6 +3394,15 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             e["event"] = json!("warning");
             ev.ev(e);
         }
+    }
+    // 1.0.24: the second start says why it runs, after the plan's own warnings (a `warning` event:
+    // the report's flag, the card, the HTML, summary.md, the app and the CLI read it)
+    if let Some(r) = relaunch {
+        let text = r.first.crash.warning();
+        ev.ev(json!({"event": "warning", "code": bench_core::relaunch::FLAG, "text": text, "exception": r.first.crash.exception,
+                     "at": r.first.crash.at, "after_window_s": r.first.crash.after_window_s, "cache_was_empty": r.first.crash.cache_was_empty,
+                     "first_start_log": r.first.crash.log}));
+        pr.warnings.push(text);
     }
     if let Some(l) = &ctx.gpu_vendor_line {
         ev.ev(json!({"event": "gpu-vendor-override", "gpu_vendor": ctx.gpu_vendor, "line": l}));
@@ -3570,6 +3761,8 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     }
 
     // ---- start
+    // 1.0.24: recorded in the `relaunch` event as a plain fact (no text draws a conclusion from it)
+    let cache_was_empty = !has_any_file(&ctx.cache_dir);
     pr.send(RunPhase::Launching, &format!("Starting the game{warm_label}"), Some("in the background, muted".into()), None, None, None, Some(f(&tmo, "window_s")),
         st::Status { stage: st::Stage::Launching, wait_limit_s: Some(f(&tmo, "window_s")), ..Default::default() });
     let mut argv = lp.argv.clone();
@@ -5703,6 +5896,8 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         }
         stills_doc = Some(doc);
     }
+    // 1.0.24: how the port ended when it ended by itself (decides one more start, bench_core::relaunch)
+    let mut attempt_end: Option<AttemptEnd> = None;
     let body = body.map_err(|e| {
         // 1.0.22: the commit guard ended the port (its record waits a moment for the port to be gone)
         if let Some(s) = commit_guard.as_ref().and_then(|g| g.outcome(Duration::from_secs(15))) {
@@ -5712,6 +5907,20 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         if !e.contains("process exited") && !e.contains("(the process exited)") {
             return e;
         }
+        // the first start's log as the user finds it at the end, should this start be followed by another
+        let first_log = {
+            let p = Path::new(bench_core::relaunch::ATTEMPT_DIR).join("stdout.txt");
+            let p = if ctx.legacy_layout { p } else { Path::new(crate::resultfile::DATA).join(p) };
+            p.to_string_lossy().into_owned()
+        };
+        let mut end = |crashed: bool, code: Option<u32>, crash: bench_core::relaunch::FirstCrash, record: &Value| {
+            attempt_end = Some(AttemptEnd {
+                ending: bench_core::relaunch::classify(cancelled(), false, false, crashed, code),
+                world_reached: world_t.is_some(),
+                crash: bench_core::relaunch::FirstCrash { cache_was_empty, log: first_log.clone(), ..crash },
+                record: record.clone(),
+            });
+        };
         // the play log as it will be found: the run folder's raw files go into data/ at the end
         // (1.0.22; the text named <run>\stdout.txt, where the file no longer is)
         let log_path = run_dir.join("stdout.txt");
@@ -5725,7 +5934,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         let code = proc.exit_code();
         match bench_core::crash::detect_with_dump(code, &text, dump.as_deref()) {
             Some(c) => {
-                // 1.0.24: when the port's log shows the fault, its time and line (the process may end
+                // 1.0.25: when the port's log shows the fault, its time and line (the process may end
                 // long after, the game's own crash handler running); the exit time otherwise
                 let fault = bench_core::crash::first_fault(&text);
                 let msg = match &fault {
@@ -5737,15 +5946,19 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                     rec["fault_line"] = json!(f.line);
                     rec["fault_after_t"] = json!(f.after_t);
                 }
-                ev.ev(rec);
+                let rec = ev.ev(rec);
+                end(true, code, bench_core::relaunch::FirstCrash { exception: c.exception.clone(), at: c.at.clone(), after_window_s: after,
+                                                                   ..Default::default() }, &rec);
                 format!("{msg} Crash log: {}", log_shown.to_string_lossy())
             }
             None => {
-                ev.ev(bench_core::crash::ended_record(code, stage));
+                let rec = ev.ev(bench_core::crash::ended_record(code, stage));
+                end(false, code, Default::default(), &rec);
                 format!("{} Step: {e}.", bench_core::crash::ended_message(code, after, stage))
             }
         }
     });
+    out.attempt_end = attempt_end;
     if let Err(e) = body {
         failure = Some(e.clone());
         ev.ev(json!({"event": "failed", "reason": e}));
@@ -6124,6 +6337,8 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         // the watchdog already wrote the report and answered for this run
         ev.ev(json!({"event": "late-finish", "note": "the run's own close path finished after the watchdog had ended the run; nothing rewritten"}));
         out.failure = Some(failure.unwrap_or_else(|| "the watchdog ended the run".into()));
+        // the watchdog answered for the run: no second start (bench_core::relaunch)
+        out.attempt_end = None;
         return out;
     }
     let _ = std::fs::write(run_dir.join("run.json"), serde_json::to_string_pretty(&meta).unwrap_or_default());
@@ -6215,16 +6430,33 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }
-        // 1.0.24: every run that ends early (a crash, the port closed, a timeout) gets its report as a
+        // 1.0.25: every run that ends early (a crash, the port closed, a timeout) gets its report as a
         // guard-stopped one does: the port named, the reason first, the memory sampled, the shots
         // "not measured"; a cancel by the user does not (it asked for nothing more)
-        let reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
+        let mut reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
         if cancelled() || reason == "cancelled" {
             out.reason = Some(reason);
             return out;
         }
-        ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(&reason), "text": reason}));
-        out.reason = Some(reason);
+        // the second start crashed as well: its report names both crashes (run_with_relaunch adds
+        // the same sentence to the run's message only when it is not there yet)
+        let mut failure = failure;
+        if let Some(r) = relaunch.filter(|_| out.attempt_end.as_ref().is_some_and(|e| e.ending == bench_core::relaunch::Ending::Crashed)) {
+            let also = r.first.crash.also_first();
+            reason = format!("{reason} {also}");
+            failure = failure.map(|f| format!("{f} {also}"));
+            out.failure = failure.clone();
+        }
+        out.reason = Some(reason.clone());
+        out.warm_summary = warm_sum.borrow().clone();
+        // a first start that will be started once more: its report waits for the run's final end
+        // (the first start's files go into attempt-1 as 1.0.24 keeps them)
+        if relaunch.is_none() && out.attempt_end.as_ref().is_some_and(|e| relaunch_allowed(ctx, ctl, e)) {
+            out.early_report_due = Some(failure);
+            return out;
+        }
+        early_report(ctx, &run_dir, &mut out, &ev, &reason, failure, warmup_pass);
+        return out;
     }
     out.warm_summary = warm_sum.borrow().clone();
     write_report(ctx, &run_dir, &mut out, failure, warmup_pass);
@@ -6234,7 +6466,29 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     out
 }
 
-/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.24): "crash"
+/// The report of a run that ended early (1.0.25): the `run-ended-early` event (the reason first),
+/// then the report as for any run (bench_core::report: RUN_ENDED_EARLY, `run.ended_early`).
+fn early_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, ev: &EventLog, reason: &str, failure: Option<String>, warmup_pass: bool) {
+    ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(reason), "text": reason}));
+    write_report(ctx, run_dir, out, failure, warmup_pass);
+}
+
+/// Would this start's end be followed by one more start (1.0.24, [`bench_core::relaunch::decide`]),
+/// as far as it is known when the start ends (a failed move of its files is found only later).
+fn relaunch_allowed(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bool {
+    bench_core::relaunch::decide(&relaunch_facts(ctx, ctl, end)).is_ok()
+        && ctl.helper_failure.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+}
+
+fn relaunch_facts(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bench_core::relaunch::Facts {
+    bench_core::relaunch::Facts {
+        // a Stop pressed while the first start was ending wins over its crash
+        ending: if ctl.cancel.load(Ordering::SeqCst) { bench_core::relaunch::Ending::Cancelled } else { end.ending },
+        world_reached: end.world_reached, attempt: 1, enabled: bench_core::relaunch::enabled(&ctx.cfg), watchdog_fired: false,
+    }
+}
+
+/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.25): "crash"
 /// (bench_core::crash), "closed_from_outside", "ended", "timeout" or "failed".
 fn early_end_kind(reason: &str) -> &'static str {
     let r = reason.to_ascii_lowercase();

@@ -105,6 +105,11 @@ enabled = false               # true: after the fixed shots, hold candidate pose
 #                             # processes before the PC runs out; the run says why (warning COMMIT_GUARD_STOP). 0: off.
 #                             # Nothing before Run refuses a run for it
 
+[launch]                      # a second start after an early crash (1.0.24, docs/DESIGN.md, "Second start after an early crash")
+# relaunch_after_early_crash = true   # a port that crashes before the game world on its first start is started once more,
+#                             # once per run, in the same run folder (the first start's files stay in data\attempt-1);
+#                             # the result carries the warning PORT_CRASHED_RELAUNCHED. false: a crash before the world ends the run
+
 [overlay]                     # the in-game status panel's "TOTAL TIME LEFT: about m:ss - <wait>": every wait still ahead, at:
 # typical_title_s = 26        # launch to the title screen, used only when no run has recorded its loading (else this port's, else other ports' median)
 # typical_world_s = 42        # from the title screen to the world (same rule)

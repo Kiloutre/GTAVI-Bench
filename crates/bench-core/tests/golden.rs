@@ -672,7 +672,7 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
             "no frames after the stop: every shot is not measured");
     let g = &r["run"]["commit_guard"];
     let text = g["text"].as_str().unwrap();
-    // 1.0.24: "keep their numbers" only when shots were measured before the stop
+    // 1.0.25: "keep their numbers" only when shots were measured before the stop
     assert!(text.starts_with(why) && text.contains("No shot had been measured before the stop") && !text.contains("keep their numbers"), "{text}");
     assert_eq!((g["floor_gib"].as_f64(), g["held"][0]["name"].as_str(), g["held"][0]["private_commit_gib"].as_f64()), (Some(8.0), Some("larp.exe"), Some(51.62)));
     assert_eq!(g["memory"]["private_commit_gib"]["status"], "measured", "{g}");
@@ -687,7 +687,7 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
     assert!(html.contains("Stopped by Bench to keep the PC from running out of memory") && html.contains("larp.exe (PID 24376) held 51.6 GiB"), "the HTML says why");
     assert!(html.contains("from the launch to Bench&#39;s stop") || html.contains("from the launch to Bench's stop"), "the memory table up to the stop");
     assert!(!md.to_lowercase().contains("invalid") && !g.to_string().to_lowercase().contains("invalid"), "no verdict words");
-    // 1.0.24: the score agrees with the report: memory scored from the launch to the stop, and no
+    // 1.0.25: the score agrees with the report: memory scored from the launch to the stop, and no
     // part with no data gets points (streaming gave 2000 EXCELLENT with nothing measured)
     let sc = score::compute(&r);
     let part = |id: &str| sc["parts"].as_array().unwrap().iter().find(|p| p["id"] == id).unwrap().clone();
@@ -705,7 +705,7 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
     }
 }
 
-/// 1.0.24: any run that ends before its path (HITMAN-V7 crashed 1 s after its window on 1.0.23 and
+/// 1.0.25: any run that ends before its path (HITMAN-V7 crashed 1 s after its window on 1.0.23 and
 /// got no report) gets one as a guard-stopped run does: the reason first (RUN_ENDED_EARLY), the
 /// memory sampled, every shot "not measured", the follow-on warnings naming the end; and a
 /// "Warm shaders and run" warm-up the end cut short is said once, truly.

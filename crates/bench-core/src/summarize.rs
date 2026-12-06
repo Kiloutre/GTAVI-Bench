@@ -129,7 +129,7 @@ pub fn summarize(r: &Value) -> String {
     }
     // 1.0.23: the commit guard ended the port: said first, in the words the run printed, with the
     // game process's memory up to the stop (a warning, not a verdict)
-    // 1.0.24: any other early end (a crash, the port closed, a timeout) the same way
+    // 1.0.25: any other early end (a crash, the port closed, a timeout) the same way
     if let Some((g, _)) = crate::report::early_block(r) {
         out.push(format!("> **{}**", py_str(&g["text"])));
         let m = &g["memory"];
@@ -150,7 +150,7 @@ pub fn summarize(r: &Value) -> String {
     }
     let wtm_cut = sc.pointer("/warm_then_measure/finished") == Some(&Value::Bool(false));
     if wtm_cut {
-        // 1.0.24: a warm-up the run ended during (the commit guard's stop): one true statement
+        // 1.0.25: a warm-up the run ended during (the commit guard's stop): one true statement
         out.push(format!("> **Warm-up cut short** (Warm shaders and run): {}.", crate::report::WTM_CUT_NOTE));
         out.push(String::new());
     } else if sc.get("warm_then_measure").map(truthy).unwrap_or(false) {
