@@ -829,11 +829,10 @@ def support(d: Detection, vendors: list[str] | None = None, platform: str | None
         # account may capture them; only without that are they the layer's approximate 5 s averages
         if caps.get("frame_log") in ("", None) and not present_capture and caps.get("frame_log_summary"):
             amber.append(NO_PRESENT_CAPTURE)
-        if not caps.get("key_file_input"):
-            if (p.data.get("launch") or {}).get("self_title_press"):
-                amber.append("no key file: the layer presses A on the title screen itself (its own automation, unverified in game)")
-            else:
-                amber.append("no key file: press A on the title screen yourself (or use Start test now)")
+        # a layer whose own automation presses A (self_title_press) needs nobody to press: no reason
+        # at all (owner, 2026-12-06: that warning removed)
+        if not caps.get("key_file_input") and not (p.data.get("launch") or {}).get("self_title_press"):
+            amber.append("no key file: press A on the title screen yourself (or use Start test now)")
         if not save_env(p) and p.status != "generic":
             amber.append("can't place the benchmark save: this layer's save folder switch is unknown")
     level = "unsupported" if red else "partial" if amber else "ok"

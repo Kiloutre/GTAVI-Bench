@@ -170,28 +170,20 @@ fn press_a_warning(profile: &layers::Profile, scenario: &Value) -> Option<Value>
     }
     if !profile.has("key_file_input") {
         // larp: no key file, but its own timed pad script (written by Bench before the launch)
-        // presses; said as that, not as "press A yourself" beside "the port presses A itself"
-        if let Some(how) = self_title_press(profile) {
-            return Some(json!({"code": PORT_PRESSES_A, "text": port_presses_a_text(&how)}));
+        // presses: nobody has to press anything, so no warning at all (owner, 2026-12-06: "remove
+        // the warning "the port presses A on the title screnn itself" from future builds")
+        if self_title_press(profile).is_some() {
+            return None;
         }
         return Some(json!({"code": PRESS_A_YOURSELF, "text": press_a_text("this port takes no key file")}));
     }
     keys_taken_marker(profile).map(|_| json!({"code": KEY_FILE_UNCONFIRMED, "text": key_file_unconfirmed_text()}))
 }
 
-/// A port with no key file whose own automation presses A on the title screen (`[launch]
-/// self_title_press`, larp's timed pad script): said before Run and shown while the title screen is
-/// waited for, in place of [`PRESS_A_YOURSELF`].
-pub const PORT_PRESSES_A: &str = "PORT_PRESSES_A";
-
-/// How the port presses A itself (`[launch] self_title_press`), when it does.
+/// How the port presses A itself (`[launch] self_title_press`, larp's timed pad script), when it
+/// does: no title-press warning for such a port, before Run or in the run (1.0.26)
 fn self_title_press(profile: &layers::Profile) -> Option<String> {
     profile.data.pointer("/launch/self_title_press").map(vstr).filter(|s| !s.is_empty())
-}
-
-pub(crate) fn port_presses_a_text(how: &str) -> String {
-    let how = how.split(':').next().unwrap_or(how).trim();
-    format!("The port presses A on the title screen itself ({how}; unverified in game): if the game stays on the title screen, press A yourself")
 }
 
 /// How long presses wait for the port's play log to show the key file taken, from the first press
@@ -1495,7 +1487,7 @@ fn execute(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc
 fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str, warmup_pass: bool,
                      warmup_before: Option<bool>, warm_prev: Option<Value>) -> Outcome {
     let mut first = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev.clone(), None);
-    // 1.0.25: the first start's early-end report, held for a second start that then did not happen
+    // 1.0.26: the first start's early-end report, held for a second start that then did not happen
     // (a Stop while the first start's files were moved writes none: the user asked for nothing more)
     let report_due = |mut o: Outcome| -> Outcome {
         if let (Some(failure), Some(ev)) = (o.early_report_due.take(), o.ev.clone()) {
@@ -1639,7 +1631,7 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
     } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
         // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict); 1.0.25: "keep their numbers" only when shots were measured,
+        // warning, never a verdict); 1.0.26: "keep their numbers" only when shots were measured,
         // the same words as the report's
         bench_core::report::guard_text(r, o.shots_valid as usize, o.shots_total as usize)
     } else if o.ok {
@@ -1857,7 +1849,7 @@ struct Outcome {
     /// 1.0.24: how the port's process ended when it ended by itself during the run's waits and
     /// steps (not by the run's own close): what decides one more start
     attempt_end: Option<AttemptEnd>,
-    /// 1.0.25: a first start that crashed before the game world and will be started once more
+    /// 1.0.26: a first start that crashed before the game world and will be started once more
     /// writes no early-end report of its own (its files go into attempt-1 as 1.0.24 keeps them);
     /// should the second start not happen after all, [`run_with_relaunch`] writes it from this
     /// (the failure handed to the report)
@@ -2290,7 +2282,7 @@ fn native_presents(coll: &Value, presentmon_running: bool, pid: u32) -> (Option<
         return (None, json!({"status": "no_rights", "reason": format!("{why}; {ETW_HOW_TO}"), "rights": rights_v}));
     }
     match etw::PresentCapture::start(pid) {
-        // 1.0.25: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
+        // 1.0.26: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
         Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v, "session": etw::session_name()})),
         Err(e) => {
             let reason = if e.status() == "no_rights" { format!("{}; {ETW_HOW_TO}", e.reason()) } else { e.reason().to_string() };
@@ -3385,7 +3377,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     for w in &ctx.start_warnings {
         let code = w["code"].as_str().unwrap_or("");
         // KEY_FILE_UNCONFIRMED is settled in the run by the port's play log (KEY_FILE_NOT_TAKEN)
-        if code == PRESS_A_YOURSELF || code == KEY_FILE_UNCONFIRMED || code == PORT_PRESSES_A {
+        if code == PRESS_A_YOURSELF || code == KEY_FILE_UNCONFIRMED {
             continue;
         }
         pr.warnings.push(vstr(&w["text"]));
@@ -4416,11 +4408,10 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         }
         if keys.is_none() && !boot.is_empty() && self_title_press(prof).is_some() {
             // the port presses A itself (larp: the timed pad script Bench wrote before the launch;
-            // Bench's memory press, when planned, goes first); the user is told only to press if
-            // the game stays on the title screen
+            // Bench's memory press, when planned, goes first); nothing is shown about it (no
+            // warning, no "press A yourself": nobody has to press anything, owner 2026-12-06)
             let how = self_title_press(prof).unwrap_or_default();
             ev.ev(json!({"event": "title-press-port", "how": how, "note": "the port's own automation presses A; Bench waits for the world"}));
-            *pr.press_note.borrow_mut() = Some(port_presses_a_text(&how));
         } else if keys.is_none() && !boot.is_empty() && mem_press.is_none() {
             // nothing can press A for this port: say so plainly until the world is reached
             let why = if keys_dropped {
@@ -5934,7 +5925,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         let code = proc.exit_code();
         match bench_core::crash::detect_with_dump(code, &text, dump.as_deref()) {
             Some(c) => {
-                // 1.0.25: when the port's log shows the fault, its time and line (the process may end
+                // 1.0.26: when the port's log shows the fault, its time and line (the process may end
                 // long after, the game's own crash handler running); the exit time otherwise
                 let fault = bench_core::crash::first_fault(&text);
                 let msg = match &fault {
@@ -6430,7 +6421,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }
-        // 1.0.25: every run that ends early (a crash, the port closed, a timeout) gets its report as a
+        // 1.0.26: every run that ends early (a crash, the port closed, a timeout) gets its report as a
         // guard-stopped one does: the port named, the reason first, the memory sampled, the shots
         // "not measured"; a cancel by the user does not (it asked for nothing more)
         let mut reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
@@ -6466,7 +6457,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     out
 }
 
-/// The report of a run that ended early (1.0.25): the `run-ended-early` event (the reason first),
+/// The report of a run that ended early (1.0.26): the `run-ended-early` event (the reason first),
 /// then the report as for any run (bench_core::report: RUN_ENDED_EARLY, `run.ended_early`).
 fn early_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, ev: &EventLog, reason: &str, failure: Option<String>, warmup_pass: bool) {
     ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(reason), "text": reason}));
@@ -6488,7 +6479,7 @@ fn relaunch_facts(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bench_core:
     }
 }
 
-/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.25): "crash"
+/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.26): "crash"
 /// (bench_core::crash), "closed_from_outside", "ended", "timeout" or "failed".
 fn early_end_kind(reason: &str) -> &'static str {
     let r = reason.to_ascii_lowercase();
@@ -7207,15 +7198,12 @@ mod plan_tests {
         assert!(press_a_warning(&profile("victory-locked"), &json!({"navigation": {"boot_press": []}})).is_none());
     }
 
-    /// larp (no key file): its own timed pad script presses; the plan says so, never "press A
-    /// yourself" beside "the port presses A itself" (1.0.19's plan showed both)
+    /// larp (no key file): its own timed pad script presses, so no title-press warning at all:
+    /// neither "the port presses A itself" (owner, 2026-12-06: removed) nor "press A yourself"
     #[test]
-    fn a_port_that_presses_a_itself_is_not_told_to_press_a_yourself() {
-        let w = press_a_warning(&profile("larp"), &scenario()).expect("the port's own press, said before Run");
-        assert_eq!(w["code"], PORT_PRESSES_A);
-        let t = vstr(&w["text"]);
-        assert!(t.starts_with("The port presses A on the title screen itself (LARP_INPUT_SCRIPT timed pad script; unverified in game)"), "{t}");
-        assert!(t.ends_with("press A yourself"), "{t}");
+    fn a_port_that_presses_a_itself_gets_no_title_press_warning() {
+        assert!(self_title_press(&profile("larp")).is_some());
+        assert!(press_a_warning(&profile("larp"), &scenario()).is_none());
     }
 
     /// Bench's own memory press is planned only when the profile enables it and the camera map has
@@ -7351,7 +7339,7 @@ mod plan_tests {
             assert!(["SETTINGS_SKIPPED", "PORTWATCH_NOT_MATCHED", NV_SHADER_HEAP_DEFAULT].contains(&c));
         }
         // a run that cannot pin the camera is refused, never warned (owner, 2026-12-05)
-        for c in [CAMERA_NOT_PINNED, PRESS_A_YOURSELF, KEY_FILE_UNCONFIRMED, PORT_PRESSES_A, bench_win::mempress::MEMORY_PRESS_FAILED, "NO_FRAME_TIMES", "NO_FRAME_TIME_LOG", "CACHE_NOT_WARM", "PORTWATCH_CLOSEST", "PORTWATCH_AFTER_RUN", "GPU_VENDOR_OVERRIDE"] {
+        for c in [CAMERA_NOT_PINNED, PRESS_A_YOURSELF, KEY_FILE_UNCONFIRMED, bench_win::mempress::MEMORY_PRESS_FAILED, "NO_FRAME_TIMES", "NO_FRAME_TIME_LOG", "CACHE_NOT_WARM", "PORTWATCH_CLOSEST", "PORTWATCH_AFTER_RUN", "GPU_VENDOR_OVERRIDE"] {
             assert!(!REPORTED_WARNINGS.contains(&c), "{c}");
         }
     }

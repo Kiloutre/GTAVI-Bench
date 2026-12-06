@@ -1333,9 +1333,9 @@ const T0_FALLBACK_SOURCE: &str = "world_entry_plus_offset";
 const T0_GUARD_SOURCE: &str = "commit_guard_stop";
 
 /// t0 of a run that ended early for another reason (crash, closed, timeout) before the path could
-/// start: the end (1.0.25).
+/// start: the end (1.0.26).
 const T0_EARLY_SOURCE: &str = "run_ended_early";
-/// A run that ended before its path for another reason than the commit guard (1.0.25).
+/// A run that ended before its path for another reason than the commit guard (1.0.26).
 pub const FLAG_RUN_ENDED_EARLY: &str = "RUN_ENDED_EARLY";
 
 const GUARD_TEXT_FALLBACK: &str = "Bench stopped the port to keep the PC from running out of memory";
@@ -1361,7 +1361,7 @@ pub fn ended_text(reason: &str, measured: usize, total: usize, at: &str) -> Stri
     }
 }
 
-/// How a run ended before its measured shots (1.0.25): the commit guard's stop (event
+/// How a run ended before its measured shots (1.0.26): the commit guard's stop (event
 /// `commit-guard-stop`) or another early end the runner recorded (`run-ended-early`: a crash, the
 /// port's process ending or closed from outside, a timeout). The follow-on warnings name it as
 /// their cause instead of reading like separate faults.
@@ -1400,7 +1400,7 @@ fn ended_heading(kind: &str) -> &'static str {
     }
 }
 
-/// The early end's block of a report: `run.commit_guard` or `run.ended_early` (1.0.25), with its
+/// The early end's block of a report: `run.commit_guard` or `run.ended_early` (1.0.26), with its
 /// heading, the reason text, and the memory from the launch to the end.
 pub fn early_block(rep: &Value) -> Option<(&Value, &'static str)> {
     if let Some(b) = rep.pointer("/run/commit_guard").filter(|b| b.is_object()) {
@@ -1410,7 +1410,7 @@ pub fn early_block(rep: &Value) -> Option<(&Value, &'static str)> {
     Some((b, ended_heading(b["kind"].as_str().unwrap_or(""))))
 }
 
-/// `run.ended_early` (1.0.25): the reason, what ended the run, and the game process's memory from
+/// `run.ended_early` (1.0.26): the reason, what ended the run, and the game process's memory from
 /// the launch to the end.
 fn ended_early_block(run: &RunData, e: &Value, text: String) -> Value {
     let t = e["t"].as_f64().unwrap_or(0.0);
@@ -1558,7 +1558,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     let wtm_cut = wtm_cut_short(meta);
     if matches!(sc_before, Some("cold" | "stale" | "partial" | "unknown")) && !meta.get("warmup_before").map(truthy).unwrap_or(false) {
         if wtm_cut {
-            // 1.0.25: one true statement (it said "no warm-up pass ran" next to "measured after a
+            // 1.0.26: one true statement (it said "no warm-up pass ran" next to "measured after a
             // warm-up" on a larp run the guard stopped during the warm-up)
             flags.add("SHADER_CACHE_NOT_WARM", "warn", format!("the shader cache was {} before the run; the warm-up in this game process (Warm shaders and run) was started and cut short {} before it finished, so no shot was measured after a finished warm-up",
                 sc_before.unwrap(), if guard_stop.is_some() { "by the commit guard's stop".to_string() } else if early.is_some() { format!("when {cause}") } else { "by the end of the run".to_string() }), None);
@@ -1595,7 +1595,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
     // a port the commit guard ended before its world still gets its report (owner, 2026-12-06):
     // the path is placed at the stop, so every shot is "not measured" (no frames), and the memory
-    // from the launch to the stop is in `run.commit_guard`; 1.0.25: the same for any early end (a
+    // from the launch to the stop is in `run.commit_guard`; 1.0.26: the same for any early end (a
     // crash, the port closed, a timeout), with `run.ended_early`
     let t0 = match (t0, early.as_ref()) {
         (Some(t), _) => t,
@@ -1692,7 +1692,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         // the detail gets what the shots kept once they are counted (below)
         flags.add(FLAG_COMMIT_GUARD_STOP, "warn", e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK).to_string(), None);
     } else if let Some(e) = early.as_ref() {
-        // 1.0.25: any other early end, its reason first (the runner's words); a warning, never a verdict
+        // 1.0.26: any other early end, its reason first (the runner's words); a warning, never a verdict
         flags.add(FLAG_RUN_ENDED_EARLY, "warn", e.ev["text"].as_str().unwrap_or(e.cause).to_string(), None);
     }
 
@@ -1899,7 +1899,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             flags.add(code, sev, format!("{}: {}", e["name"].as_str().unwrap_or("?"), e["detail"].as_str().unwrap_or("")), Some(id));
             state_codes.push(code.to_string());
         }
-        // 1.0.25: the run ended (the commit guard's stop, a crash, ...) before this segment began, or
+        // 1.0.26: the run ended (the commit guard's stop, a crash, ...) before this segment began, or
         // during it: the follow-on warnings say so instead of reading like separate faults (each still shown)
         let stopped_before = end_t.is_some_and(|g| g <= a);
         let stopped_in = end_t.filter(|g| a < *g && *g < b);
@@ -2466,7 +2466,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             format!("no shot was measured (no frame times in any of the {} shots)", shot_rows.len())
         }, None);
     }
-    // 1.0.25: the stop's text says what the shots kept only when some were measured before it
+    // 1.0.26: the stop's text says what the shots kept only when some were measured before it
     if let Some(e) = guard_stop {
         flags.set_detail(FLAG_COMMIT_GUARD_STOP, guard_text(e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK), measured_shots, shot_rows.len()));
     } else if let Some(e) = early.as_ref() {

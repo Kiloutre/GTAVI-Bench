@@ -262,8 +262,7 @@
    "profile": "hitman-v7",
    "title": "HITMAN-V7 (VIctory env-only fork, F1c): run + environment, 5 s averages only",
    "reasons": [
-    "unverified profile: never validated by this tool",
-    "no key file: the port presses A on the title screen itself (its own automation, unverified in game)"
+    "unverified profile: never validated by this tool"
    ],
    "suggestion": null,
    "details": [
@@ -358,8 +357,7 @@
    "profile": "revictory",
    "title": "ReVIctory (VIctory fork with its own launcher window): run + environment, 5 s averages only",
    "reasons": [
-    "unverified profile: never validated by this tool",
-    "no key file: the port presses A on the title screen itself (its own automation, unverified in game)"
+    "unverified profile: never validated by this tool"
    ],
    "suggestion": null,
    "details": [
@@ -1258,8 +1256,7 @@
    "reasons": [
     "unverified profile: never validated by this tool",
     "low-confidence detection",
-    "conflicting clues: the executable also contains VICTORY_KEYS_FILE, VICTORY_HOME",
-    "no key file: the port presses A on the title screen itself (its own automation, unverified in game)"
+    "conflicting clues: the executable also contains VICTORY_KEYS_FILE, VICTORY_HOME"
    ],
    "suggestion": null,
    "details": [

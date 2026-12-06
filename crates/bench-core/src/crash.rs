@@ -46,7 +46,7 @@ pub fn find_in_log(text: &str) -> Option<(String, Option<String>, String)> {
     None
 }
 
-/// The fault as the port's log first shows it (1.0.25): its first "first-chance exception" line,
+/// The fault as the port's log first shows it (1.0.26): its first "first-chance exception" line,
 /// else its "unhandled exception" line, with the time of the last stamped line before it (the
 /// fault lines carry no stamp of their own), as UTC epoch seconds.
 #[derive(Debug, Clone, PartialEq)]

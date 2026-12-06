@@ -249,7 +249,10 @@ windowed, and as evidence a 3840x2160 screenshot in the world with the fps shown
   `runner::plan_run`, which both the run (`start`) and the launcher (`plan_warnings`, a dry run that
   starts nothing) use, so the words are the same: the PortWatch match (closest, not matched, or
   decided after the run for a built-in output), settings skipped, "Press A on the title screen
-  yourself" (no key file), the frame times without administrator rights, a runtime the settings need
+  yourself" (no key file and no press of the port's own; a port whose own automation presses A,
+  `[launch] self_title_press`, gets no title-press warning at all, before Run or in the run, and no
+  detection reason: owner, 2026-12-06; its plan line "title press: the port's own automation: ..." is
+  information only), the frame times without administrator rights, a runtime the settings need
   (DLSS), the card maker override, and (`cache_warning`) shaders that aren't warm. The plan also
   holds the one refusal known before the launch (owner, 2026-12-05: "no, refuse such runs"): a
   camera that can't be pinned (the port cannot pin, no camera map for the game build, an unusable
@@ -1246,6 +1249,7 @@ The owner approved the recommendations of the GTAVI research note `analysis/gtav
   - `[prewarm] seed_from`.
 - **Never a source.** This Bench-to-Bench seed never reads the owner's own caches: `%LOCALAPPDATA%\victory`, `\revictory`, `\leonida`, `\<prefix>` and anything under `GTAVI-owner-layers`. Copying the owner's play cache is a separate step with its own rules ("Seed from the play cache" below), which runs first.
 - **Choice.** The newest stamp wins; ties go to the longer used list.
+- **Off.** `[prewarm] seed = false` in config.toml (1.0.26; default true) turns this Bench-to-Bench seed off: no candidate is looked for, `prewarm-plan` says why (`seed.why`), and nothing is copied. The plan line that offers such a seed names the key. `[prewarm] play_seed` (the owner's play cache) is a separate key and keeps its meaning.
 - **Records.** The copy goes to temporary names first and never overwrites or deletes anything. It writes `.gtavi-bench-seed.json` (source, files, the source stamp's provenance) at the cache root. The run's events record `prewarm-plan` (every candidate and why it was taken or not) and `prewarm-seed` (files, bytes, seconds, or the error). The same records go into run.json `prewarm` and the report's `shader_cache.prewarm`.
 
 **Preload limits (1.0.12).** A port's own preload must never take the whole PC (2026-12-05: Arbor-mix's preload, 23 pipeline processes on a 24-thread PC at normal priority, froze the desktop). Every launch (bench-core `preloadcap`):
@@ -1633,8 +1637,8 @@ when it has frame times, and the run is always `valid`. Reports made before 1.0.
 | `FRAME_ROWS_SKIPPED` | warn | 1.0.19: rows of the port's per-frame log that could not be read (a frame time that is not a finite number above 0, such as NaN or inf, or a time that is not a number) were skipped and counted; before, one such row stopped the whole report |
 | `PRESENT_EVENTS_GAP` | warn | 1.0.19: Bench's own present capture (Windows present events) lost events or could not trace some presents (run.json `external_tools.present_etw.warning`); its frames are kept and the gap is named |
 | `CAMERA_NOT_RESTORED` | warn | 1.0.19: after the run the camera (or the clock) pin could not be fully undone in the game (event `camera-restore`, with the sites not put back); the measurement is not affected |
-| `COMMIT_GUARD_STOP` | warn | 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`; "Commit guard"): which process held how much private commit, free commit at the stop; shots measured before it keep their numbers (1.0.25: said only when there are such shots; a console host is named as such) |
-| `RUN_ENDED_EARLY` | warn | 1.0.25: the run ended before its path for another reason (event `run-ended-early`: the game crashed, the port's process ended or was closed from outside, a step timed out); the report is still written (`run.ended_early`: the reason first, the game's memory from the launch to the end), every shot is "not measured", and the follow-on warnings name the end as their cause; when the port crashed before the world on both starts (`PORT_CRASHED_RELAUNCHED`), this is the second start's end and its reason names both crashes; a first start followed by a second writes no report of its own |
+| `COMMIT_GUARD_STOP` | warn | 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`; "Commit guard"): which process held how much private commit, free commit at the stop; shots measured before it keep their numbers (1.0.26: said only when there are such shots; a console host is named as such) |
+| `RUN_ENDED_EARLY` | warn | 1.0.26: the run ended before its path for another reason (event `run-ended-early`: the game crashed, the port's process ended or was closed from outside, a step timed out); the report is still written (`run.ended_early`: the reason first, the game's memory from the launch to the end), every shot is "not measured", and the follow-on warnings name the end as their cause; when the port crashed before the world on both starts (`PORT_CRASHED_RELAUNCHED`), this is the second start's end and its reason names both crashes; a first start followed by a second writes no report of its own |
 | `PORT_CRASHED_RELAUNCHED` | warn | 1.0.24: the port crashed before the game world on its first start and Bench started it once more; the result is from the second start (events `relaunch`, `attempt-event`; first start's files in `data\attempt-1`; "Second start after an early crash"); every number kept |
 | `FSR_UNAVAILABLE`, `XESS_UNAVAILABLE` | warn / info | as `DLSS_UNAVAILABLE`, for AMD's FidelityFX upscaler and Intel's XeSS files |
 | `T0_FALLBACK` | warn | no pin event; t0 = world entry + the path's pin offset |

@@ -320,7 +320,7 @@ impl GuardStop {
     /// The run's reason in plain words (results screen, CLI, the HTML).
     pub fn message(&self) -> String {
         // a console host (conhost.exe, a port started with a console) is named as such, not counted
-        // as a process of the port (1.0.25: larp's "1 other process of the port 0.0 GiB")
+        // as a process of the port (1.0.26: larp's "1 other process of the port 0.0 GiB")
         let (consoles, port): (Vec<&Held>, Vec<&Held>) = self.held.iter().partition(|h| h.is_console_host());
         let who = match port.first() {
             Some(h) => {
@@ -643,7 +643,7 @@ mod tests {
         let at_stop_only = GuardStop { free_after_bytes: None, free_after_s: None, ..g.clone() };
         assert!(!at_stop_only.message().contains("free after") && !at_stop_only.message().contains("s after"), "{}", at_stop_only.message());
         assert!(!m.to_lowercase().contains("invalid"), "a warning, never a verdict: {m}");
-        // what the shots kept is said by the runner and the report, which know (1.0.25)
+        // what the shots kept is said by the runner and the report, which know (1.0.26)
         assert!(!m.contains("keep their numbers"), "{m}");
         // a console host is named as such, not counted as a process of the port (larp --console)
         let with_console = GuardStop { held: vec![g.held[0].clone(), Held { pid: 7000, name: "conhost.exe".into(), private_bytes: G / 100 }], ..g.clone() };

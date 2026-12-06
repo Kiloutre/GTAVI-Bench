@@ -237,7 +237,7 @@ def test_jaxe_amd_release_is_told_from_the_nvidia_build():
         # no key file: the layer's timed Enter list passes the title, so partial (amber), not unsupported
         s = support(a, vendors=["amd"], platform="windows")
         assert s["level"] == "partial", s
-        assert any("the layer presses A on the title screen itself" in r for r in s["reasons"]), s["reasons"]
+        assert not any("presses A on the title screen" in r or "press A on the title screen yourself" in r for r in s["reasons"]), s["reasons"]
         assert a.profile.data["upscaling"]["vendors"] == ["amd"]
         # the NVIDIA build: key file and DLSS, no JAXE_FSR_4K
         nv = det(exe(t / "nv/jaxe.exe", "JAXE_DATA_DIR", "JAXE_KEYS_FILE", "JAXE_DLSS_DIR", "JAXE_FIDELITYFX_DIR", "JAXE_FRAME_TIMES"))
@@ -261,7 +261,7 @@ def test_larp_release_is_its_own_profile_with_its_pad_script():
         assert d.profile.status == "unverified" and d.profile.launchable and not d.profile.capabilities["key_file_input"]
         s = support(d, vendors=NVIDIA, platform="windows")
         assert s["level"] == "partial", s                     # never green before a run in game
-        assert any("the layer presses A on the title screen itself" in r for r in s["reasons"]), s["reasons"]
+        assert not any("presses A on the title screen" in r or "press A on the title screen yourself" in r for r in s["reasons"]), s["reasons"]
         launch = d.profile.data["launch"]
         assert launch["env"]["LARP_INPUT_SCRIPT"] == "{run}/input-script.txt"
         script = launch["write_file"][0]

@@ -92,6 +92,8 @@ enabled = false               # true: after the fixed shots, hold candidate pose
 # seed_from = []              # more GTAVI-Bench cache folders (or folders holding them) to seed a cold cache from, e.g.
 #                             # ['%LOCALAPPDATA%\GTAVI-bench\gtavibench-val1\cache']; besides the cache root's own folders and
 #                             # the tool's cache registry. Only stamped Bench caches of the same profile (the play cache is play_seed's)
+# seed = true                 # false: never seed a cache that is not warm from another GTAVI-Bench cache (the cache root's
+#                             # other folders, the tool's cache registry, seed_from); play_seed is separate (1.0.26)
 # play_seed = true            # false: never seed a Bench cache that is not warm from your own play cache for the port
 #                             # (docs/DESIGN.md, "Seed from the play cache"; the play cache is only ever read)
 # skip_warmup = "route"       # skip the separate warm-up pass when the seeded list came from a run that finished the route;

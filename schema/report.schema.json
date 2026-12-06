@@ -544,7 +544,7 @@
         },
         "ended_early": {
           "type": "object",
-          "description": "GTAVI-Bench 1.0.25, optional: present only when the run ended before its path could start for another reason than the commit guard (the game crashed, the port's process ended or was closed from outside, a step timed out; warning RUN_ENDED_EARLY): the reason in plain words (text), what ended it (kind: crash, ended, closed_from_outside, timeout or failed), a short heading, seconds from the launch, and the game process's memory from the launch to the end (memory, memory_window). Such a run has t0_source run_ended_early and every shot is not measured.",
+          "description": "GTAVI-Bench 1.0.26, optional: present only when the run ended before its path could start for another reason than the commit guard (the game crashed, the port's process ended or was closed from outside, a step timed out; warning RUN_ENDED_EARLY): the reason in plain words (text), what ended it (kind: crash, ended, closed_from_outside, timeout or failed), a short heading, seconds from the launch, and the game process's memory from the launch to the end (memory, memory_window). Such a run has t0_source run_ended_early and every shot is not measured.",
           "required": ["text", "kind"]
         },
         "commit_guard": {
@@ -2108,7 +2108,7 @@
         },
         "warm_then_measure": {
           "type": ["object", "null"],
-          "description": "\"Warm shaders and run\" (optional): the measured pass followed a shader warm-up in the same game process (same_process: true), with the warm-up's duration (warmup_s) and the shaders it compiled (shaders_compiled, or null where the layer gives no running total). The measured pass's commit and working set include the warm-up's residue. finished: false (1.0.25) when the warm-up was cut short before it finished (the run ended during it): nothing was measured after a warm-up. Present only for such a run."
+          "description": "\"Warm shaders and run\" (optional): the measured pass followed a shader warm-up in the same game process (same_process: true), with the warm-up's duration (warmup_s) and the shaders it compiled (shaders_compiled, or null where the layer gives no running total). The measured pass's commit and working set include the warm-up's residue. finished: false (1.0.26) when the warm-up was cut short before it finished (the run ended during it): nothing was measured after a warm-up. Present only for such a run."
         },
         "prewarm": {
           "type": ["object", "null"],

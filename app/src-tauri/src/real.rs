@@ -863,11 +863,13 @@ fn capabilities(p: &layers::Profile) -> Vec<Capability> {
             note: format!("{applied} of the nine benchmark settings applied"),
         }
     }];
-    let self_press = p.data.pointer("/launch/self_title_press").map(vstr).filter(|s| !s.is_empty());
-    out.push(row("Key-file input (no focus)", "key_file_input", &match &self_press {
-        Some(how) => format!("no key file: the port presses A on the title screen itself ({how})"),
-        None => "no key file: press A on the title screen yourself".into(),
-    }));
+    // a port whose own automation presses A on the title screen (`[launch] self_title_press`) gets
+    // no key-file row: nobody has to press anything, and the plan's "title press:" line says how
+    // it passes the title (owner, 2026-12-06: the "presses A on the title screen itself" text removed)
+    let self_press = p.data.pointer("/launch/self_title_press").map(vstr).is_some_and(|s| !s.is_empty());
+    if !(self_press && !p.has("key_file_input")) {
+        out.push(row("Key-file input (no focus)", "key_file_input", "no key file: press A on the title screen yourself"));
+    }
     out.push(frame_log_row(row("Frame log", "frame_log", ""), caps.get("frame_log_summary").map(|v| !vstr(v).is_empty()).unwrap_or(false), host().present_capture));
     out.push(row("Shader-compile count", "shader_compile_log", "pipelines compiled during the run are not counted"));
     out.push(row("Camera pinning", "camera_pin", "no camera control: runs are refused (GTAVI-Bench measures only with a pinned camera)"));

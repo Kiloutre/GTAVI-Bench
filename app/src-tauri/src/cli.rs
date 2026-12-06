@@ -696,7 +696,7 @@ fn launch(svc: &dyn Service, a: LaunchArgs, out: &mut dyn Write) -> Result<i32, 
         for p in &f.problems {
             writeln!(out, "  problem: {p}")?;
         }
-        // 1.0.25: where to look, last (with --keep-raw, summary.md is in data\, not at the top of
+        // 1.0.26: where to look, last (with --keep-raw, summary.md is in data\, not at the top of
         // the run folder); no file is moved
         for (what, p) in [("result image", &f.image_path), ("stills mosaic", &f.mosaic_path), ("run file (HTML report)", &f.html_path)] {
             if let Some(p) = p {
