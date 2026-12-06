@@ -603,7 +603,7 @@ impl PresentCapture {
             }
             if let Ok(mut e) = _keep.ended_at.lock() {
                 *e = Some(epoch_s());
-            }
+            };
         }).map_err(|e| {
             stop_now(&mut props);
             StartError::Failed(format!("the consumer thread could not start: {e}"))

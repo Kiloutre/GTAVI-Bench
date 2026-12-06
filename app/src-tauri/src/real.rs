@@ -598,8 +598,6 @@ pub(crate) fn cache_state_for(profile: &layers::Profile, layer_exe: Option<&Path
     shadercache::for_shot_set(bench_core::prewarm::apply_translator_rule(&st, tr), stamp.as_ref(), shot_set)
 }
 
-/// [`RealService::run_settings`]: what a run applies on this port, and what was substituted.
-#[derive(Clone, Debug)]
 /// The settings to leave out because the runtime they need is missing for this port build
 /// (`[launch.runtime]` not found and wanted by them): the keys its `wanted_when` names, the upscaler's
 /// mode with the upscaler, and the reason in words (one line, ending with the runtime's flag).
@@ -620,6 +618,8 @@ pub(crate) fn runtime_less(profile: &layers::Profile, settings: &IndexMap<String
     (keys, Some(why))
 }
 
+/// [`RealService::run_settings`]: what a run applies on this port, and what was substituted.
+#[derive(Clone, Debug)]
 pub(crate) struct RunSettings {
     /// the preset's settings after the substitutions below (the run's `ctx.settings`)
     pub resolved: layers::Resolved,
