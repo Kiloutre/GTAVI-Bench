@@ -4,7 +4,7 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
-## [Unreleased]
+## [1.0.23] - 2026-12-06
 
 Verified in game on 1.0.22 (and unchanged here): the commit guard fired on larp at 7.33 GiB free with the floor at 8192 MiB, ended larp in under a second and the PC got its memory back; MiniVI's shader cache read Warm after a run (the cache verdict fix). **Nothing new in this version has been run in game.**
 
