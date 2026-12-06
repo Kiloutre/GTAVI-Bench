@@ -160,16 +160,10 @@ fn delete_raw(data: &Path, names: &[String], keep_video: bool) -> Result<(), Str
     Ok(())
 }
 
-/// The per-frame series for the HTML's graph, from the raw folder.
-fn frames_of(raw: &Path, rep: &Value) -> Option<Value> {
-    let mut run = runfolder::load(raw, false).ok()?;
-    // the same frame times as the report: its present events when they replaced the port's log
-    if rep.pointer("/frame_time_source/by").and_then(Value::as_str) == Some("bench") {
-        runfolder::use_present_frames(&mut run);
-    }
-    let frames = run.frames.as_ref()?;
-    let t0 = run.markers.iter().find(|m| m.get("event").and_then(Value::as_str) == Some("t0")).and_then(|m| m.get("t")?.as_f64())?;
-    Some(htmlreport::frame_series(rep, frames, t0, 300))
+/// The HTML's graph data from the raw folder (embedded, so the graphs survive the raw data).
+pub fn graphs_of(raw: &Path, rep: &Value) -> Option<Value> {
+    let run = runfolder::load(raw, false).ok()?;
+    Some(bench_core::graphs::build(rep, &run))
 }
 
 /// A still's path under `raw` from the report's `recording.video.stills` (1.0.19: only a relative
@@ -311,7 +305,8 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
         fin.raw_note = format!("This run produced no report ({}). Every raw file is kept in {}.", opt.failure.as_deref().unwrap_or("reason not recorded"),
             if names.is_some() { "data/" } else { "the run folder" });
         let p = run_dir.join(format!("{}.html", htmlreport::file_base(&stub)));
-        let html = htmlreport::render(&stub, &htmlreport::Assets { raw_note: fin.raw_note.clone(), ..Default::default() });
+        // what exists still gets drawn (the game process's memory up to the crash)
+        let html = htmlreport::render(&stub, &htmlreport::Assets { raw_note: fin.raw_note.clone(), graphs: graphs_of(&raw, &stub), ..Default::default() });
         match std::fs::write(&p, html) {
             Ok(()) => fin.html = Some(p),
             Err(e) => fin.problems.push(format!("the HTML could not be written: {e}")),
@@ -376,7 +371,7 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
         }
     } };
     let thumbs = thumbs_of(&rep, &raw);
-    let frames = frames_of(&raw, &rep);
+    let graphs = graphs_of(&raw, &rep);
 
     // what happens to data/
     let valid = rep.pointer("/validity/valid").and_then(Value::as_bool) == Some(true);
@@ -400,7 +395,7 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
     };
     let video_kept = opt.video && raw.join("video.mp4").is_file();
     let attempt_kept = raw.join(bench_core::relaunch::ATTEMPT_DIR).is_dir();
-    let mut assets = htmlreport::Assets { card_png: png.clone(), thumbs, frames, raw_note: String::new(), backdrop_jpg };
+    let mut assets = htmlreport::Assets { card_png: png.clone(), thumbs, frames: None, raw_note: String::new(), backdrop_jpg, graphs };
     assets.raw_note = match &keep_why {
         Some(w) => format!("The raw data (frame logs, samplers, events, stills{}) is kept in data/ because {w}.", if video_kept { ", video" } else { "" }),
         None if video_kept => "The raw data was deleted after this file was written and read back; the video is kept in data/video.mp4.".into(),
@@ -520,6 +515,10 @@ pub fn regenerate(html_path: &Path, tool: &str) -> Result<(PathBuf, PathBuf, Val
         assets.backdrop_jpg = backdrop.as_ref().and_then(|b| bench_win::imageio::scaled_jpeg(b, BACKDROP_W).ok());
     }
     let strip = shot_images(&rep, raw.is_dir().then_some(raw.as_path()), &assets.thumbs);
+    // the graphs: the embedded data, else from the raw data when it was kept
+    if assets.graphs.is_none() && raw.is_dir() {
+        assets.graphs = graphs_of(&raw, &rep);
+    }
     let png = card::render(&rep, backdrop.as_ref(), &strip, tool)?;
     let stem = html_path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| htmlreport::file_base(&rep));
     let png_path = dir.join(format!("{stem}.png"));
