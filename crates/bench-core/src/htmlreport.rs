@@ -390,7 +390,7 @@ fn memory_html(rep: &Value) -> String {
     if let Some(m) = rep.pointer("/run/commit_guard/memory").filter(|m| m.is_object()) {
         h += &memory_table(rep, m, "from the launch to Bench's stop");
     } else if let Some(m) = rep.pointer("/run/ended_early/memory").filter(|m| m.is_object()) {
-        // 1.0.26: any other early end
+        // 1.0.25: any other early end
         h += &memory_table(rep, m, "from the launch to the end of the run");
     }
     h + &pc_ram_html(rep)
@@ -528,7 +528,7 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
         h += "</ul>";
     }
     // 1.0.23: the commit guard ended the port: its reason in the words the run printed (a warning)
-    // 1.0.26: any other early end (a crash, the port closed, a timeout) the same way
+    // 1.0.25: any other early end (a crash, the port closed, a timeout) the same way
     if let Some((b, heading)) = crate::report::early_block(&rep) {
         let code = if rep.pointer("/run/commit_guard").is_some_and(Value::is_object) { crate::report::FLAG_COMMIT_GUARD_STOP } else { crate::report::FLAG_RUN_ENDED_EARLY };
         h += &format!("<h3 class=amber>{}</h3><p class=amber>{} ({})</p>", esc(heading), esc(b["text"].as_str().unwrap_or("")), code);
@@ -539,7 +539,13 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
     if !started.is_empty() {
         h += "<h3 class=amber>Warnings</h3><ul>";
         for ((code, text), words) in started.iter().zip(crate::report::start_warning_words(&rep)) {
-            h += &format!("<li class=amber><b>{}</b>: {} ({})</li>", esc(&words), esc(text), esc(code));
+            // 1.0.25: a warning with no short words of its own (PORT_CRASHED_RELAUNCHED) said its
+            // text twice ("text: text"): once when they are the same
+            if words.trim() == text.trim() || text.trim().is_empty() {
+                h += &format!("<li class=amber><b>{}</b> ({})</li>", esc(&words), esc(code));
+            } else {
+                h += &format!("<li class=amber><b>{}</b>: {} ({})</li>", esc(&words), esc(text), esc(code));
+            }
         }
         h += "</ul>";
     }

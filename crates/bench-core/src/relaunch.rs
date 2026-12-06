@@ -120,8 +120,12 @@ pub struct FirstCrash {
     pub exception: String,
     /// "victory-image-....dll+0x2215eca", when the port's log names it
     pub at: Option<String>,
-    /// seconds from the game window's appearance to the process's end (None: no window yet)
+    /// seconds from the game window's appearance to the crash (None: no window yet): to the fault
+    /// line in the port's log when it has one (`fault_from_log`, 1.0.25), else to the process's end
     pub after_window_s: Option<f64>,
+    /// `after_window_s` is the time of the fault line in the port's log (its first-chance
+    /// exception), not of the process's end (1.0.25)
+    pub fault_from_log: bool,
     /// the port's shader cache held no file when the first start began: a plain fact for the
     /// `relaunch` event only; no text draws a conclusion from it (the HITMAN-V7 crash followed run
     /// order, not the cache)
@@ -135,6 +139,7 @@ impl FirstCrash {
     fn what(&self) -> String {
         let place = self.at.as_ref().map(|a| format!(" at {a}")).unwrap_or_default();
         let when = match self.after_window_s {
+            Some(s) if self.fault_from_log => format!("about {} s after its window opened by its log's own time", s.round().max(0.0) as i64),
             Some(s) => format!("{} s after its window opened", s.round().max(0.0) as i64),
             None => "before its window opened".to_string(),
         };
@@ -143,7 +148,9 @@ impl FirstCrash {
 
     /// The warning's text (card, app, HTML, summary.md, CLI).
     pub fn warning(&self) -> String {
-        format!("The port crashed {}, before the game world. Bench started it once more and this result is from the second start. \
+        // 1.0.25: "ended in a crash N s after its window opened": a time from the window to the crash
+        // as recorded, never a claim about why it came then
+        format!("The port ended in a crash {}, before the game world. Bench started it once more and this result is from the second start. \
                  The first start's log is in {} in the run folder.", self.what(), self.log)
     }
 
@@ -223,14 +230,17 @@ mod tests {
     #[test]
     fn the_warning_says_what_happened_in_plain_words() {
         let c = FirstCrash { exception: "0xC0000005".into(), at: Some("victory-image-0123.dll+0x2215eca".into()), after_window_s: Some(0.4),
-                             cache_was_empty: true, log: "data\\attempt-1\\stdout.txt".into() };
-        assert_eq!(c.warning(), "The port crashed 0 s after its window opened (exception 0xC0000005 at victory-image-0123.dll+0x2215eca), before the game world. \
+                             cache_was_empty: true, log: "data\\attempt-1\\stdout.txt".into(), fault_from_log: false };
+        assert_eq!(c.warning(), "The port ended in a crash 0 s after its window opened (exception 0xC0000005 at victory-image-0123.dll+0x2215eca), before the game world. \
             Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder.");
         assert!(!c.warning().contains("cache"), "no conclusion drawn from the cache");
         let d = FirstCrash { at: None, after_window_s: None, cache_was_empty: false, ..c.clone() };
-        assert_eq!(d.warning(), "The port crashed before its window opened (exception 0xC0000005), before the game world. \
+        assert_eq!(d.warning(), "The port ended in a crash before its window opened (exception 0xC0000005), before the game world. \
             Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder.");
         assert!(c.also_first().starts_with("The first start had crashed too, 0 s after its window opened (exception 0xC0000005 at "));
+        // the fault's own time from the port's log (1.0.25)
+        let l = FirstCrash { after_window_s: Some(1.2), fault_from_log: true, ..c.clone() };
+        assert!(l.warning().starts_with("The port ended in a crash about 1 s after its window opened by its log's own time (exception 0xC0000005 at "), "{}", l.warning());
         for w in ["invalid", "Invalid", "not valid"] {
             assert!(!c.warning().contains(w));
         }

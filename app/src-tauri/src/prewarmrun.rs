@@ -186,7 +186,7 @@ pub(crate) fn skip_port_preload(profile: &layers::Profile, home: &Path, layer_ex
 /// Why no other GTAVI-Bench cache is copied when `[prewarm] seed = false`.
 pub(crate) const SEED_OFF: &str = "[prewarm] seed = false in config.toml: no copy from another GTAVI-Bench cache";
 
-/// `[prewarm] seed` (1.0.26; default true; a value that is not a boolean keeps the default): may a
+/// `[prewarm] seed` (1.0.25; default true; a value that is not a boolean keeps the default): may a
 /// cache that is not warm be seeded from another GTAVI-Bench cache of the same profile (its sibling
 /// caches, the home's cache registry, `[prewarm] seed_from`). Not the user's own play cache
 /// (`[prewarm] play_seed`).
@@ -233,7 +233,7 @@ pub(crate) fn plan(cfg: &Value, tool_home: &Path, profile: &layers::Profile, lay
     let mut seed = None;
     let mut skip_warmup_why = None;
     if cold && spec.seed && preloads {
-        // `[prewarm] seed = false` (1.0.26; default true): no copy from another GTAVI-Bench cache
+        // `[prewarm] seed = false` (1.0.25; default true): no copy from another GTAVI-Bench cache
         // (sibling caches, the home's cache registry, `seed_from`); the user's own play cache
         // (`play_seed`) is another key and keeps its meaning
         let bench_seed = seed_enabled(cfg);
@@ -1240,7 +1240,7 @@ mod seed_preview_tests {
         assert_eq!((size_words(3_000_000), size_words(10)), ("3 MB".to_string(), "1 MB".to_string()));
     }
 
-    /// `[prewarm] seed = false` (1.0.26): a cold cache is not seeded from another GTAVI-Bench cache of
+    /// `[prewarm] seed = false` (1.0.25): a cold cache is not seeded from another GTAVI-Bench cache of
     /// its profile (here a sibling with a pipeline book, which the default takes); a value that is not
     /// a boolean keeps the default
     #[test]

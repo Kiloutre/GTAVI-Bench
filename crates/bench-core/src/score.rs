@@ -309,7 +309,7 @@ fn memory_part(rep: &Value) -> Value {
     // part and the report agree: only missing data is "not measured"
     let has = |base: &str| ["private_commit_gib", "hard_faults", "gpu_dedicated_gib"].iter()
         .any(|k| s(rep, &format!("{base}/{k}/status")) == Some("measured"));
-    // (1.0.26: or any other early end's, `run.ended_early`)
+    // (1.0.25: or any other early end's, `run.ended_early`)
     let base = if has("/run_summary/memory") { "/run_summary/memory" }
         else if has("/run/commit_guard/memory") { "/run/commit_guard/memory" }
         else if has("/run/ended_early/memory") { "/run/ended_early/memory" }
@@ -629,7 +629,7 @@ pub fn game_ram(rep: &Value) -> Option<GameRam> {
         // a run the commit guard ended before any measured window (1.0.23): the memory from the
         // launch to the stop, labelled so (the memory part uses the same window, with a note)
         rep.pointer("/run/commit_guard/memory").and_then(|m| game_ram_of(m, ", from the launch to Bench's stop"))
-            // 1.0.26: any other early end (a crash, the port closed, a timeout)
+            // 1.0.25: any other early end (a crash, the port closed, a timeout)
             .or_else(|| rep.pointer("/run/ended_early/memory").and_then(|m| game_ram_of(m, ", from the launch to the end of the run")))
     })
 }

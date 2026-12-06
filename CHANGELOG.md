@@ -18,6 +18,9 @@ Verified in game on 1.0.23 (unchanged here): a larp run stopped by the commit gu
 - **The follow-on warnings of a run that ended early name the end as their cause** (CAMERA_NOT_PINNED, SEGMENT_INCOMPLETE, MEMORY_NOT_SAMPLED, FOCUS_UNAVAILABLE, NO_VALID_SHOTS, UNGRACEFUL_EXIT), e.g. "no camera pin: the commit guard stopped the run before the camera was pinned". Each is still shown with its reason.
 - **The command line ends with where to look:** the result image, the stills mosaic, the HTML report, and summary.md (in `data\` with `--keep-raw`). No file moved.
 - **run.json records the present capture's ETW session name** (`external_tools.present_etw.session`).
+- **The HTML report says a warning's text once.** PORT_CRASHED_RELAUNCHED showed "text: text" in the Warnings list (a warning with no short words of its own repeated its text); any such warning now shows it once.
+- **After a second start, the shader cache "before the run" is the one the run started with.** The report said "partial" on HITMAN-V7, which is what the crashed first start left; it said nothing about the empty cache the run began with. summary.md, the HTML and run.json now give the first start's state, with a note on what the second start found.
+- **The second-start warning says "ended in a crash N s after its window opened"**, a time from the window to the crash as recorded; when the port's log has the fault line, the time is that line's own ("about N s after its window opened by its log's own time"), not the process exit (32 s on HITMAN-V7).
 - Removed: the before-Run warning that a port presses A on the title screen itself.
 - **`[prewarm] seed = false`** in config.toml turns off seeding a cache that is not warm from another GTAVI-Bench cache (the cache root's other folders, the cache registry, `seed_from`); default true. The plan line that offers such a seed names the key. `play_seed` (your own play cache) is unchanged.
 

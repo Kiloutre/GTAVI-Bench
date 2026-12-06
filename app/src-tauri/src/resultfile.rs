@@ -34,7 +34,7 @@ pub struct Options {
     /// "GTAVI-Bench 0.3.0", for the image's footer
     pub tool: String,
     /// The port as the run knew it (`provenance.layer`: profile id, identity), so even a run with
-    /// no report is named by its port (1.0.26: "GTAVI-Bench layer.html", "unknown port")
+    /// no report is named by its port (1.0.25: "GTAVI-Bench layer.html", "unknown port")
     pub layer: Option<Value>,
 }
 

@@ -181,7 +181,7 @@ fn press_a_warning(profile: &layers::Profile, scenario: &Value) -> Option<Value>
 }
 
 /// How the port presses A itself (`[launch] self_title_press`, larp's timed pad script), when it
-/// does: no title-press warning for such a port, before Run or in the run (1.0.26)
+/// does: no title-press warning for such a port, before Run or in the run (1.0.25)
 fn self_title_press(profile: &layers::Profile) -> Option<String> {
     profile.data.pointer("/launch/self_title_press").map(vstr).filter(|s| !s.is_empty())
 }
@@ -1487,7 +1487,7 @@ fn execute(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc
 fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str, warmup_pass: bool,
                      warmup_before: Option<bool>, warm_prev: Option<Value>) -> Outcome {
     let mut first = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev.clone(), None);
-    // 1.0.26: the first start's early-end report, held for a second start that then did not happen
+    // 1.0.25: the first start's early-end report, held for a second start that then did not happen
     // (a Stop while the first start's files were moved writes none: the user asked for nothing more)
     let report_due = |mut o: Outcome| -> Outcome {
         if let (Some(failure), Some(ev)) = (o.early_report_due.take(), o.ev.clone()) {
@@ -1631,7 +1631,7 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
     } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
         // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict); 1.0.26: "keep their numbers" only when shots were measured,
+        // warning, never a verdict); 1.0.25: "keep their numbers" only when shots were measured,
         // the same words as the report's
         bench_core::report::guard_text(r, o.shots_valid as usize, o.shots_total as usize)
     } else if o.ok {
@@ -1849,7 +1849,7 @@ struct Outcome {
     /// 1.0.24: how the port's process ended when it ended by itself during the run's waits and
     /// steps (not by the run's own close): what decides one more start
     attempt_end: Option<AttemptEnd>,
-    /// 1.0.26: a first start that crashed before the game world and will be started once more
+    /// 1.0.25: a first start that crashed before the game world and will be started once more
     /// writes no early-end report of its own (its files go into attempt-1 as 1.0.24 keeps them);
     /// should the second start not happen after all, [`run_with_relaunch`] writes it from this
     /// (the failure handed to the report)
@@ -2282,7 +2282,7 @@ fn native_presents(coll: &Value, presentmon_running: bool, pid: u32) -> (Option<
         return (None, json!({"status": "no_rights", "reason": format!("{why}; {ETW_HOW_TO}"), "rights": rights_v}));
     }
     match etw::PresentCapture::start(pid) {
-        // 1.0.26: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
+        // 1.0.25: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
         Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v, "session": etw::session_name()})),
         Err(e) => {
             let reason = if e.status() == "no_rights" { format!("{}; {ETW_HOW_TO}", e.reason()) } else { e.reason().to_string() };
@@ -3392,7 +3392,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     if let Some(r) = relaunch {
         let text = r.first.crash.warning();
         ev.ev(json!({"event": "warning", "code": bench_core::relaunch::FLAG, "text": text, "exception": r.first.crash.exception,
-                     "at": r.first.crash.at, "after_window_s": r.first.crash.after_window_s, "cache_was_empty": r.first.crash.cache_was_empty,
+                     "at": r.first.crash.at, "after_window_s": r.first.crash.after_window_s, "fault_from_log": r.first.crash.fault_from_log, "cache_was_empty": r.first.crash.cache_was_empty,
                      "first_start_log": r.first.crash.log}));
         pr.warnings.push(text);
     }
@@ -3427,6 +3427,25 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     let svc_state = crate::real::cache_state_for(prof, Some(&ctx.layer_exe), &json!(ctx.settings), &ctx.cache_dir, &ctx.home,
         Some(&ctx.game_exe), &crate::real::cache_label(&ctx.cache_dir),
         defs::shot_set_of(&ctx.path.data).map(|_| defs::shot_set_id(&ctx.path.data)).as_deref());
+    // 1.0.25: the run's cache state is the one at the start of the RUN: after a relaunch, what the
+    // first start found (its run.json in attempt-1), not what it left (HITMAN-V7, 2026-12-06: an
+    // empty cache read "partial" in the report); this start's own state is added as a note and still
+    // decides this start's launch (svc_state)
+    let run_cache_state = relaunch.and_then(|r| std::fs::read_to_string(r.run_dir.join(bench_core::relaunch::ATTEMPT_DIR).join("run.json")).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|m| m["shader_cache"].clone()).filter(|s| s["state"].is_string())
+        .map(|mut first| {
+            let note = format!("the first start of this run found the cache {}; the second start (after the first start's crash) found it {}, as the first start left it",
+                               first["state"].as_str().unwrap_or("?"), svc_state["state"].as_str().unwrap_or("?"));
+            if !first["evidence"].is_object() {
+                first["evidence"] = json!({});
+            }
+            match first["evidence"]["notes"].as_array_mut() {
+                Some(n) => n.push(json!(note)),
+                None => first["evidence"]["notes"] = json!([note]),
+            }
+            first
+        })
+        .unwrap_or_else(|| svc_state.clone());
     ev.ev(json!({"event": "prepare", "run_folder": run_dir.file_name().map(|n| n.to_string_lossy().into_owned()), "profile": prof.id,
                  "scenario": ctx.scenario.id, "warmup_pass": warmup_pass, "shader_cache": svc_state["state"], "harness": crate::real::VERSION}));
     ev.ev(ctx.cache_folders.clone());
@@ -5925,7 +5944,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         let code = proc.exit_code();
         match bench_core::crash::detect_with_dump(code, &text, dump.as_deref()) {
             Some(c) => {
-                // 1.0.26: when the port's log shows the fault, its time and line (the process may end
+                // 1.0.25: when the port's log shows the fault, its time and line (the process may end
                 // long after, the game's own crash handler running); the exit time otherwise
                 let fault = bench_core::crash::first_fault(&text);
                 let msg = match &fault {
@@ -5938,7 +5957,10 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                     rec["fault_after_t"] = json!(f.after_t);
                 }
                 let rec = ev.ev(rec);
-                end(true, code, bench_core::relaunch::FirstCrash { exception: c.exception.clone(), at: c.at.clone(), after_window_s: after,
+                // the relaunch warning's time: the fault line's own time when the log has one (1.0.25)
+                let fault_after = fault.as_ref().and_then(|f| f.after_t).zip(window_opened_t.get()).map(|(t, w)| (t - w).max(0.0));
+                end(true, code, bench_core::relaunch::FirstCrash { exception: c.exception.clone(), at: c.at.clone(),
+                                                                   after_window_s: fault_after.or(after), fault_from_log: fault_after.is_some(),
                                                                    ..Default::default() }, &rec);
                 format!("{msg} Crash log: {}", log_shown.to_string_lossy())
             }
@@ -6029,7 +6051,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             "overlay_status": {"status": overlay_status, "error": overlay_error},
             // the recorder (read by the VIDEO_MISSING and VIDEO_COST_HIGH flags)
             "video": video,
-            "save": save_info, "shader_cache": svc_state,
+            "save": save_info, "shader_cache": run_cache_state,
             "warmup_pass": warmup_pass,
             // "Warm shaders and run": the warm-up ran before the measured pass in this game process
             "warmup_before": if wtm { Some(wtm_warm_done.get()) } else { warmup_before },
@@ -6421,7 +6443,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }
-        // 1.0.26: every run that ends early (a crash, the port closed, a timeout) gets its report as a
+        // 1.0.25: every run that ends early (a crash, the port closed, a timeout) gets its report as a
         // guard-stopped one does: the port named, the reason first, the memory sampled, the shots
         // "not measured"; a cancel by the user does not (it asked for nothing more)
         let mut reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
@@ -6457,7 +6479,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     out
 }
 
-/// The report of a run that ended early (1.0.26): the `run-ended-early` event (the reason first),
+/// The report of a run that ended early (1.0.25): the `run-ended-early` event (the reason first),
 /// then the report as for any run (bench_core::report: RUN_ENDED_EARLY, `run.ended_early`).
 fn early_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, ev: &EventLog, reason: &str, failure: Option<String>, warmup_pass: bool) {
     ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(reason), "text": reason}));
@@ -6479,7 +6501,7 @@ fn relaunch_facts(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bench_core:
     }
 }
 
-/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.26): "crash"
+/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.25): "crash"
 /// (bench_core::crash), "closed_from_outside", "ended", "timeout" or "failed".
 fn early_end_kind(reason: &str) -> &'static str {
     let r = reason.to_ascii_lowercase();
