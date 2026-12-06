@@ -145,9 +145,11 @@ fn move_raw(run_dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Delete the moved raw files (only those), keeping the video when one was recorded.
+/// Delete the moved raw files (only those), keeping the video when one was recorded, and always the
+/// first start's files of a run whose port was started once more (1.0.24: data/attempt-1, the
+/// evidence of its crash; never deleted).
 fn delete_raw(data: &Path, names: &[String], keep_video: bool) -> Result<(), String> {
-    let keep = |n: &str| keep_video && (n == "video.mp4" || n == "video-markers.json");
+    let keep = |n: &str| (keep_video && (n == "video.mp4" || n == "video-markers.json")) || n == bench_core::relaunch::ATTEMPT_DIR;
     for n in names.iter().filter(|n| !keep(n)) {
         let p = data.join(n);
         let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
@@ -397,19 +399,24 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
         None
     };
     let video_kept = opt.video && raw.join("video.mp4").is_file();
+    let attempt_kept = raw.join(bench_core::relaunch::ATTEMPT_DIR).is_dir();
     let mut assets = htmlreport::Assets { card_png: png.clone(), thumbs, frames, raw_note: String::new(), backdrop_jpg };
     assets.raw_note = match &keep_why {
         Some(w) => format!("The raw data (frame logs, samplers, events, stills{}) is kept in data/ because {w}.", if video_kept { ", video" } else { "" }),
         None if video_kept => "The raw data was deleted after this file was written and read back; the video is kept in data/video.mp4.".into(),
         None => "The raw data was deleted after this file was written and read back (tick \"Keep raw data\" to keep it).".into(),
     };
+    if attempt_kept && keep_why.is_none() {
+        assets.raw_note.push_str(&format!(" The port's first start, which crashed before the game world, keeps its files in data/{}.",
+                                          bench_core::relaunch::ATTEMPT_DIR));
+    }
     let html_path = run_dir.join(format!("{base}.html"));
     match write_checked(&html_path, &htmlreport::render(&rep, &assets), &rep, png.as_deref()) {
         Ok(()) => {
             fin.html = Some(html_path.clone());
             match (&keep_why, &names) {
                 (None, Some(n)) => match delete_raw(&raw, n, video_kept) {
-                    Ok(()) => fin.raw_kept = video_kept,
+                    Ok(()) => fin.raw_kept = video_kept || attempt_kept,
                     Err(e) => {
                         fin.raw_kept = true;
                         fin.problems.push(format!("raw data not fully deleted: {e}"));
@@ -749,6 +756,21 @@ mod tests {
         assert!(!d.join("data").exists(), "{:?}", top(&d));
         assert!(!f.raw_kept);
         assert_eq!(top(&d).len(), 2, "html + png: {:?}", top(&d));
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+
+    /// 1.0.24: the first start of a run whose port was started once more keeps its files
+    /// (data/attempt-1, the crash's evidence) when the rest of data/ goes.
+    #[test]
+    fn the_first_starts_files_stay_when_data_goes() {
+        let d = run_folder("attempt", true);
+        std::fs::create_dir_all(d.join(bench_core::relaunch::ATTEMPT_DIR)).unwrap();
+        std::fs::write(d.join(bench_core::relaunch::ATTEMPT_DIR).join("stdout.txt"), "unhandled exception 0xc0000005").unwrap();
+        let f = finalize(&d, &opts(false, false, false));
+        assert!(f.problems.is_empty(), "{:?}", f.problems);
+        assert!(!d.join(DATA).join("frames.csv").exists() && !d.join(DATA).join("run.json").exists(), "the rest of the raw data went");
+        assert!(d.join(DATA).join(bench_core::relaunch::ATTEMPT_DIR).join("stdout.txt").is_file(), "the first start's log stays");
+        assert!(f.raw_kept && f.raw_note.contains("data/attempt-1"), "{}", f.raw_note);
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
 

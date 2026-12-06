@@ -50,6 +50,8 @@
 //! many a frame instead of landing11's 11/22/0 cycle: a title the gate cannot see; default 0 = the
 //! cycle); `end_after_s` and `end_code` (the process ends that long after its start with that exit
 //! code and writes nothing: a port stopped from outside, 4294967295 for TerminateProcess(-1)).
+//! `crash_starts` and `crash_after_s` (1.0.24: the first N starts sharing a `{P}_CACHE_DIR` crash
+//! that long after their start, default 1.5 s, with an exception line and exit code 0xC0000005).
 //! A `fake-frame-ms.txt` next to the game exe (read every 100 ms; a number of ms) sets the frame
 //! interval from then on (default 16.667): a test changes the frame rate mid-run with it.
 
@@ -413,10 +415,16 @@ mod play {
         /// (TerminateProcess(-1): 4294967295)
         end_after_s: Option<f64>,
         end_code: u32,
+        /// `crash_starts` and `crash_after_s` (1.0.24): the first `crash_starts` starts that share a
+        /// cache folder ({P}_CACHE_DIR; counted in its `fake-starts.txt`) crash `crash_after_s`
+        /// after their start (default 1.5 s: after the window, before the world) with an exception
+        /// line in stdout and exit code 0xC0000005; later starts run normally
+        crash_starts: u32,
+        crash_after_s: f64,
     }
 
     fn boot_mode(game_exe: Option<&String>) -> Boot {
-        let mut b = Boot::default();
+        let mut b = Boot { crash_after_s: 1.5, ..Default::default() };
         let Some(dir) = game_exe.and_then(|g| Path::new(g).parent().map(Path::to_path_buf)) else { return b };
         b.frame_ms_file = Some(dir.join("fake-frame-ms.txt"));
         for l in std::fs::read_to_string(dir.join("fake-game.txt")).unwrap_or_default().lines() {
@@ -436,6 +444,8 @@ mod play {
                 "title_draws" => b.title_draws = v.parse().unwrap_or(0),
                 "end_after_s" => b.end_after_s = v.parse().ok(),
                 "end_code" => b.end_code = v.parse().unwrap_or(0),
+                "crash_starts" => b.crash_starts = v.parse().unwrap_or(0),
+                "crash_after_s" => b.crash_after_s = v.parse().unwrap_or(1.5),
                 "title_on_release" => b.title_on_release = v == "1",
                 "close" => CLOSE_MODE.store(match v { "sc" => 1, "wm" => 2, _ => 0 }, Ordering::SeqCst),
                 _ => {}
@@ -677,6 +687,28 @@ mod play {
                     let _ = windows::Win32::System::Threading::TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), code);
                 }
             });
+        }
+        if boot.crash_starts > 0 {
+            // a port that crashes on its first start(s) and runs on a later one (HITMAN-V7 on an
+            // empty start, 2026-12-06): the starts are counted in its cache folder
+            let n = cache.as_ref().map(|c| {
+                let f = c.join("fake-starts.txt");
+                let n = std::fs::read_to_string(&f).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(0) + 1;
+                let _ = std::fs::create_dir_all(c);
+                let _ = std::fs::write(&f, n.to_string());
+                n
+            }).unwrap_or(1);
+            if n <= boot.crash_starts {
+                let s = boot.crash_after_s;
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs_f64(s.max(0.0)));
+                    println!("VIctory: unhandled exception 0xc0000005 at victory-image-0123456789abcdef.dll+0x2215eca");
+                    let _ = std::io::stdout().flush();
+                    unsafe {
+                        let _ = windows::Win32::System::Threading::TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), 0xC000_0005);
+                    }
+                });
+            }
         }
         let csv = sets.get(&format!("{px}_BENCH_CSV")).filter(|v| !v.is_empty()).map(PathBuf::from);
         // Arbor-mix's locked `play` (fddcfab play.rs:1070-1073) clears only names that start with the

@@ -1438,6 +1438,8 @@ impl Service for RealService {
         }
         // 1.0.23: the commit guard, as information (it refuses nothing)
         out.lines.push(bench_win::commitguard::plan_line(&cfg));
+        // 1.0.24: one more start after a crash before the game world, as information
+        out.lines.push(bench_core::relaunch::plan_line(&cfg));
         // PortWatch: the game's output must be able to reach 3840x2160
         if portwatch::is_portwatch(&preset) {
             let file = match self.portwatch_gate_for(&prof, &resolved, Some(&layer_exe)) {

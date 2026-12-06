@@ -1543,6 +1543,24 @@ in three minutes, until the commit limit was reached and larp ended on a failed 
 program was refused memory in those seconds. The tool's own allocator survives such a moment
 (`crashguard`: a 64 MB reserve given back, retries); the guard commits that reserve again after a stop.
 
+### Second start after an early crash
+
+1.0.24 (`bench_core::relaunch`, `runner::run_with_relaunch`). When the port's first start of a run
+ends in a crash (an exception exit code or a recorded exception) before the game world, Bench starts
+it once more with the same plan and settings, in the same run folder. Never after: a close from
+outside, Stop or Cancel, the commit guard's stop, Bench's own close, a clean exit, a crash after the
+world, or the watchdog. Once per run. The shader cache and the port's home stay as the first start
+left them; the save copy and the per-run data folder are made fresh. The first start's files move to
+`data\attempt-1` (never deleted, also when raw data is not kept), its events are copied into
+`events.jsonl` as `attempt-event` lines with `"attempt": 1`, and every event of the second start
+carries `"attempt": 2`. The second start is a full launch of its own: a new process and Job, commit
+guard, CPU cap, window guard, recorder, overlay, title press (key file or pad script, written anew)
+and present capture. The result carries the warning `PORT_CRASHED_RELAUNCHED` (plain words: when it
+crashed, the exception, where the first log is, and whether its shader cache was empty); no number
+is dropped or withheld. A second crash ends the run as before; its failure text names both crashes.
+`[launch] relaunch_after_early_crash = false` turns it off. Why: HITMAN-V7, started from an empty
+state, crashed right after its window opened twice in a row on 2026-12-06; a second start passed.
+
 ## Validity flags
 
 **Bench warns; it does not invalidate. Only missing data is "not measured"** (owner, 2026-12-05;
@@ -1613,6 +1631,7 @@ when it has frame times, and the run is always `valid`. Reports made before 1.0.
 | `PRESENT_EVENTS_GAP` | warn | 1.0.19: Bench's own present capture (Windows present events) lost events or could not trace some presents (run.json `external_tools.present_etw.warning`); its frames are kept and the gap is named |
 | `CAMERA_NOT_RESTORED` | warn | 1.0.19: after the run the camera (or the clock) pin could not be fully undone in the game (event `camera-restore`, with the sites not put back); the measurement is not affected |
 | `COMMIT_GUARD_STOP` | warn | 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`; "Commit guard"): which process held how much private commit, free commit at the stop; shots measured before it keep their numbers |
+| `PORT_CRASHED_RELAUNCHED` | warn | 1.0.24: the port crashed before the game world on its first start and Bench started it once more; the result is from the second start (events `relaunch`, `attempt-event`; first start's files in `data\attempt-1`; "Second start after an early crash"); every number kept |
 | `FSR_UNAVAILABLE`, `XESS_UNAVAILABLE` | warn / info | as `DLSS_UNAVAILABLE`, for AMD's FidelityFX upscaler and Intel's XeSS files |
 | `T0_FALLBACK` | warn | no pin event; t0 = world entry + the path's pin offset |
 | `WARMUP_PASS` | warn | the run was a shader warm-up pass: discarded by design |

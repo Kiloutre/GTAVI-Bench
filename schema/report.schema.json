@@ -2909,6 +2909,7 @@
                 "PRESENT_EVENTS_GAP",
                 "CAMERA_NOT_RESTORED",
                 "COMMIT_GUARD_STOP",
+                "PORT_CRASHED_RELAUNCHED",
                 "NO_VALID_SHOTS"
               ]
             },

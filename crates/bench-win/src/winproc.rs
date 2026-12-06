@@ -27,7 +27,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, InternalGetWindowText, GetClientRect, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
-    PostMessageW, SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, WM_CLOSE, WM_SYSCOMMAND, SC_CLOSE,
+    PostMessageW, SetWindowPos, HWND_BOTTOM, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_SHOWNOACTIVATE, WM_CLOSE, WM_SYSCOMMAND, SC_CLOSE,
 };
 
 use crate::util::{from_wide, wide, wide_os, OwnedHandle};
@@ -208,10 +208,13 @@ pub fn close_target(pid: u32) -> (Option<WindowInfo>, String) {
     }
 }
 
-/// Bottom of the Z-order without activation (no focus change).
+/// Bottom of the Z-order without activation (no focus change). 1.0.24: posted to the window's own
+/// thread (`SWP_ASYNCWINDOWPOS`), never waited on: a game whose window thread hangs (HITMAN-V7's
+/// first start, 2026-12-06, a crash right after its window opened) held the run here for ~32 s,
+/// until its process ended.
 pub fn send_to_back(hwnd: HWND) {
     unsafe {
-        let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE);
+        let _ = SetWindowPos(hwnd, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     }
 }
 
