@@ -16,6 +16,7 @@ pub mod detect;
 pub mod framelogs;
 pub mod imagecheck;
 pub mod htmlreport;
+pub mod graphs;
 pub mod layerid;
 pub mod layers;
 pub mod mosaic;

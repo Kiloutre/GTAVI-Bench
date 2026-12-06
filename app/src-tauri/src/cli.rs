@@ -770,10 +770,18 @@ fn report_cmd(a: ReportArgs, out: &mut dyn Write) -> Result<i32, Box<dyn std::er
         };
         let backdrop = resultfile::backdrop_of(&rep, raw.as_deref(), None);
         let thumbs = raw.as_deref().map(|r| resultfile::thumbs_of(&rep, r)).unwrap_or_default();
+        // the graphs: from the run's raw data when it is there, else from the run's own HTML
+        // (its embedded graph data, or an older HTML's frame series)
+        let graphs = raw.as_deref().and_then(|r| resultfile::graphs_of(r, &rep));
+        let embedded = if graphs.is_none() {
+            let html = if src.is_dir() { run_html_in(&src) } else { Some(src.clone()).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("html"))) };
+            html.and_then(|p| std::fs::read_to_string(p).ok()).map(|t| bench_core::htmlreport::extract_assets(&t))
+        } else { None };
         let assets = bench_core::htmlreport::Assets {
-            card_png: Some(card), thumbs, frames: None,
-            raw_note: "Written by `GTAVI-Bench report --html` from an existing report; the per-frame graph needs the run's raw frames.".into(),
+            card_png: Some(card), thumbs, frames: embedded.as_ref().and_then(|a| a.frames.clone()),
+            raw_note: "Written by `GTAVI-Bench report --html` from an existing report; the graphs come from the run's raw data or its own HTML when either is there.".into(),
             backdrop_jpg: backdrop.as_ref().and_then(|b| bench_win::imageio::scaled_jpeg(b, 1920).ok()),
+            graphs: graphs.or_else(|| embedded.and_then(|a| a.graphs)),
         };
         std::fs::write(h, bench_core::htmlreport::render(&rep, &assets))?;
         writeln!(out, "wrote {}", h.display())?;

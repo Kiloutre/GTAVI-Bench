@@ -116,6 +116,18 @@ fn a_crash_before_the_world_on_the_first_start_is_followed_by_one_more_start() {
     assert_eq!(flag["severity"], "warn", "{flag}");
     assert!(rep["shots"].as_array().unwrap().iter().all(|s| s["frame_time"]["frames"].as_f64().unwrap_or(0.0) > 0.0), "every shot measured");
     assert!(c.run.message.starts_with("Done: "), "{}", c.run.message);
+    // 1.0.25 graphs: the memory graph's data is the second start's (the run folder's samplers) and
+    // says which start it is
+    let html = std::fs::read_dir(&c.dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|x| x == "html")).expect("the HTML");
+    let html = std::fs::read_to_string(html).unwrap();
+    let at = html.find("gtavi-bench-graphs").expect("the graph data in the HTML");
+    let body = &html[at..];
+    let (a, b) = (body.find('>').unwrap() + 1, body.find("</script>").unwrap());
+    let g: Value = serde_json::from_str(&body[a..b]).expect("graph data JSON");
+    if g["memory"].is_object() {
+        assert_eq!(g["memory"]["attempt"], 2, "{}", g["memory"]);
+        assert!(html.contains("start 2 in this run"));
+    }
 }
 
 #[test]
