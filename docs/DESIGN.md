@@ -1556,10 +1556,13 @@ left them; the save copy and the per-run data folder are made fresh. The first s
 carries `"attempt": 2`. The second start is a full launch of its own: a new process and Job, commit
 guard, CPU cap, window guard, recorder, overlay, title press (key file or pad script, written anew)
 and present capture. The result carries the warning `PORT_CRASHED_RELAUNCHED` (plain words: when it
-crashed, the exception, where the first log is, and whether its shader cache was empty); no number
-is dropped or withheld. A second crash ends the run as before; its failure text names both crashes.
-`[launch] relaunch_after_early_crash = false` turns it off. Why: HITMAN-V7, started from an empty
-state, crashed right after its window opened twice in a row on 2026-12-06; a second start passed.
+crashed, the exception, where the first log is); no number is dropped or withheld. The `relaunch`
+event records whether the shader cache held any file at the first start, as a plain fact; no text
+draws a conclusion from it. A second crash ends the run as before; its failure text names both
+crashes. `[launch] relaunch_after_early_crash = false` turns it off. Why: on 2026-12-06 a HITMAN-V7
+start stalled about 30 s while the port read about 5 GB from disk, then crashed right after its window
+opened, before the title; the next start, fast, passed. It followed run order (a start after a full
+completed run), not the shader cache or the Bench version; the cause is unproven.
 
 ## Validity flags
 

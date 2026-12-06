@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! One more start after a crash before the world (1.0.24).
 //!
-//! HITMAN-V7 through Bench 1.0.23, started from an empty cache and home, crashed twice out of two
-//! right after its window opened (an access violation in its title image, inside the port's own
-//! first-start work); a second start from what the first one left passed. So a first-time user got a
-//! crash on the first run and a working second one. Bench now does that second start itself: when
+//! HITMAN-V7 through Bench 1.0.23 crashed right after its window opened (an access violation), after
+//! a start that stalled about 30 s while the port read its files from disk; the next start, fast,
+//! passed. The cause is not proven (it followed run order, not the cache or the Bench version), so
+//! no text here names one. Bench now does that second start itself: when
 //! the port's process ends by a crash before the game world, in the first start of a run, Bench
 //! starts it once more and the run carries on (same plan, same settings, the cache and port home as
 //! the first start left them). Once per run, no timing or threshold: "one more try".
@@ -122,7 +122,9 @@ pub struct FirstCrash {
     pub at: Option<String>,
     /// seconds from the game window's appearance to the process's end (None: no window yet)
     pub after_window_s: Option<f64>,
-    /// the port's shader cache held no file when the first start began
+    /// the port's shader cache held no file when the first start began: a plain fact for the
+    /// `relaunch` event only; no text draws a conclusion from it (the HITMAN-V7 crash followed run
+    /// order, not the cache)
     pub cache_was_empty: bool,
     /// the first start's log, relative to the run folder as the user finds it at the end
     /// ("data\attempt-1\stdout.txt")
@@ -141,13 +143,8 @@ impl FirstCrash {
 
     /// The warning's text (card, app, HTML, summary.md, CLI).
     pub fn warning(&self) -> String {
-        let cache = if self.cache_was_empty {
-            " Its shader cache was empty at that start: some ports crash on their very first start."
-        } else {
-            ""
-        };
         format!("The port crashed {}, before the game world. Bench started it once more and this result is from the second start. \
-                 The first start's log is in {} in the run folder.{cache}", self.what(), self.log)
+                 The first start's log is in {} in the run folder.", self.what(), self.log)
     }
 
     /// Added to the run's failure when the second start crashed as well: the result names both.
@@ -228,8 +225,8 @@ mod tests {
         let c = FirstCrash { exception: "0xC0000005".into(), at: Some("victory-image-0123.dll+0x2215eca".into()), after_window_s: Some(0.4),
                              cache_was_empty: true, log: "data\\attempt-1\\stdout.txt".into() };
         assert_eq!(c.warning(), "The port crashed 0 s after its window opened (exception 0xC0000005 at victory-image-0123.dll+0x2215eca), before the game world. \
-            Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder. \
-            Its shader cache was empty at that start: some ports crash on their very first start.");
+            Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder.");
+        assert!(!c.warning().contains("cache"), "no conclusion drawn from the cache");
         let d = FirstCrash { at: None, after_window_s: None, cache_was_empty: false, ..c.clone() };
         assert_eq!(d.warning(), "The port crashed before its window opened (exception 0xC0000005), before the game world. \
             Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder.");

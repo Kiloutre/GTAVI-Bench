@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! 1.0.24, end to end against bench-win's test-only `fake_game` (hidden window, never the real game
 //! or a real port, no desktop input): a port that crashes before the game world on its first start
-//! is started once more and the run goes on in the same run folder (HITMAN-V7 on an empty start,
-//! 2026-12-06: a crash right after its window opened, a pass on the second start). The first start's
+//! is started once more and the run goes on in the same run folder (HITMAN-V7, 2026-12-06: a
+//! slow start, a crash right after its window opened, a pass on the next start). The first start's
 //! files are kept in `attempt-1`; the result carries the warning PORT_CRASHED_RELAUNCHED and every
 //! number. A second crash ends the run, naming both; the config key turns it off.
 
@@ -99,7 +99,7 @@ fn a_crash_before_the_world_on_the_first_start_is_followed_by_one_more_start() {
     let text = w["text"].as_str().unwrap().to_string();
     assert!(text.starts_with("The port crashed ") && text.contains("(exception 0xc0000005 at victory-image-0123456789abcdef.dll+0x2215eca), before the game world. \
         Bench started it once more and this result is from the second start. The first start's log is in data\\attempt-1\\stdout.txt in the run folder.")
-        && text.contains("Its shader cache was empty at that start"), "{text}");
+        && text.ends_with("in the run folder.") && !text.contains("cache"), "{text}");
     assert!(c.warned.contains(&text), "{:?}", c.warned);
     assert!(c.run.flags.iter().any(|f| f == "PORT_CRASHED_RELAUNCHED"), "{:?}", c.run.flags);
     let rep: Value = serde_json::from_str(&std::fs::read_to_string(c.raw.join("report.json")).unwrap()).unwrap();

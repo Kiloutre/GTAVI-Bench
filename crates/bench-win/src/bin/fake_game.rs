@@ -689,8 +689,8 @@ mod play {
             });
         }
         if boot.crash_starts > 0 {
-            // a port that crashes on its first start(s) and runs on a later one (HITMAN-V7 on an
-            // empty start, 2026-12-06): the starts are counted in its cache folder
+            // a port that crashes on its first start(s) and runs on a later one (HITMAN-V7,
+            // 2026-12-06): the starts are counted in its cache folder
             let n = cache.as_ref().map(|c| {
                 let f = c.join("fake-starts.txt");
                 let n = std::fs::read_to_string(&f).ok().and_then(|t| t.trim().parse::<u32>().ok()).unwrap_or(0) + 1;

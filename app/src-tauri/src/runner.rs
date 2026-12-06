@@ -3738,7 +3738,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     }
 
     // ---- start
-    // 1.0.24: a crash before the world says whether the port started on an empty shader cache
+    // 1.0.24: recorded in the `relaunch` event as a plain fact (no text draws a conclusion from it)
     let cache_was_empty = !has_any_file(&ctx.cache_dir);
     pr.send(RunPhase::Launching, &format!("Starting the game{warm_label}"), Some("in the background, muted".into()), None, None, None, Some(f(&tmo, "window_s")),
         st::Status { stage: st::Stage::Launching, wait_limit_s: Some(f(&tmo, "window_s")), ..Default::default() });
