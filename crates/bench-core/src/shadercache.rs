@@ -209,6 +209,27 @@ pub fn mismatch_detail(state: &Value, stamp: Option<&Value>, settings: Option<&V
     out
 }
 
+/// `[shader_cache] compiled_dir`: one folder name, a pattern ending in `*`, or a list of them
+/// (empty: the port keeps prefixed files instead).
+pub fn compiled_dirs(spec: &Value) -> Vec<String> {
+    let one = |v: &Value| v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    match spec.get("compiled_dir") {
+        Some(Value::Array(a)) => a.iter().filter_map(one).collect(),
+        Some(v) => one(v).into_iter().collect(),
+        None => vec![],
+    }
+}
+
+/// A cache file below one of the compiled-pipeline folders right under the pipelines folder
+/// (`<pipes>/<dir>/...`, any depth below it; `blobs*` matches `blobs` and `blobs-windows-v1-...`).
+pub fn in_compiled_dir(path: &str, pipes: &str, dirs: &[String]) -> bool {
+    let Some((dir, _)) = path.strip_prefix(pipes).and_then(|r| r.strip_prefix('/')).and_then(|r| r.split_once('/')) else { return false };
+    dirs.iter().any(|d| match d.strip_suffix('*') {
+        Some(p) => dir.starts_with(p),
+        None => dir == d,
+    })
+}
+
 /// The stamp the harness writes after a run that used the cache.
 pub fn stamp(layer_exe_sha256: &str, settings: &Value, profile_id: &str, when_utc: &str) -> Value {
     json!({"schema": STAMP_SCHEMA, "layer_exe_sha256": layer_exe_sha256, "profile": profile_id,
@@ -275,13 +296,24 @@ pub fn classify(l: &CacheListing, spec: &Value, settings: Option<&Value>, layer_
         let book_present = files.iter().any(|e| e.path == book);
         // `compiled_dir`: a port that keeps one file per compiled pipeline in a folder under the
         // pipelines folder (larp: `pipelines/blobs/<2 hex>/<rest>`) instead of prefixed files
-        let compiled_dir = spec.get("compiled_dir").and_then(|v| v.as_str()).map(str::trim).filter(|s| !s.is_empty());
+        // 1.0.25: a name, a pattern ending in `*` or a list of them (larp after 2026-12-06 keeps
+        // `pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/` on Windows, older builds
+        // `pipelines/blobs/`: "blobs*" takes both); every file below a matching folder counts
+        let dirs = compiled_dirs(spec);
+        let compiled_dir = (!dirs.is_empty()).then_some(());
         let compiled: Vec<&&CacheEntry> = files.iter().filter(|e| match compiled_dir {
-            Some(d) => e.path.starts_with(&format!("{pipes}/{d}/")) && e.bytes > 0,
+            Some(()) => e.bytes > 0 && in_compiled_dir(&e.path, pipes, &dirs),
             None => e.path.starts_with(&format!("{pipes}/")) && e.path.rsplit('/').next().is_some_and(|n| is_compiled_pipeline(n, prefix)) && e.bytes > 0,
         }).collect();
         let mut lf = json!({"pipeline_book": book_present, "compiled_pipeline_files": compiled.len(),
                             "compiled_pipeline_bytes": compiled.iter().map(|e| e.bytes).sum::<u64>()});
+        if compiled_dir.is_some() {
+            // which folders held them (larp: one per adapter and driver on Windows)
+            let mut seen: Vec<String> = compiled.iter().filter_map(|e| e.path.strip_prefix(&format!("{pipes}/")).and_then(|r| r.split_once('/')).map(|(d, _)| d.to_string())).collect();
+            seen.sort();
+            seen.dedup();
+            lf["compiled_dirs"] = json!(seen);
+        }
         if let Some((n, mark)) = &l.warm_marks {
             lf["warm_marks"] = json!(n);
             lf["warm_mark_for_this_exe"] = json!(mark);
@@ -734,6 +766,33 @@ mod tests {
         assert_eq!(v["state"], "partial", "compiled pipelines, no completed warm-up stamp yet: {v}");
         assert_eq!(v["evidence"]["layer_files"]["compiled_pipeline_files"], 2, "only files under blobs/ count: {v}");
         assert_eq!(v["evidence"]["layer_files"]["pipeline_book"], true);
+    }
+
+    /// larp after 2026-12-06 (459db13 larp-gpu pipeline/blobs.rs:104-115) keeps its compiled
+    /// pipelines in `pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/<2 hex>/<rest>` on
+    /// Windows; older builds in `pipelines/blobs/`. "blobs*" counts both, every file at any depth.
+    #[test]
+    fn compiled_dir_pattern_takes_the_old_and_the_new_larp_layout() {
+        let f = |p: &str, b: u64| CacheEntry { path: p.into(), dir: false, bytes: b };
+        let spec = json!({"kind": "victory-pipelines", "book": "created-pipelines.bin", "compiled_dir": "blobs*", "min_bytes": 1048576});
+        let listing = |entries| CacheListing { configured: true, exists: true, entries, ..Default::default() };
+        let newdir = "pipelines/blobs-windows-v1-af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262-0000026a00000000-plain";
+        let new_list = listing(vec![f("pipelines/created-pipelines.bin", 2 << 20), f(&format!("{newdir}/ab/cdef0123"), 9000),
+                                    f(&format!("{newdir}/01/23456789"), 7000), f(&format!("{newdir}/01"), 0), f("pipelines/blobsfile.bin", 50)]);
+        let v = classify(&new_list, &spec, None, None, "<cache>");
+        assert_eq!(v["evidence"]["layer_files"]["compiled_pipeline_files"], 2, "{v}");
+        assert_eq!(v["evidence"]["layer_files"]["compiled_dirs"][0].as_str().unwrap(), &newdir["pipelines/".len()..]);
+        assert_ne!(v["state"], "cold", "{v}");
+        // both layouts at once (an old and a new build on one cache): the sum
+        let both = listing(vec![f("pipelines/created-pipelines.bin", 2 << 20), f(&format!("{newdir}/ab/cdef0123"), 9000), f("pipelines/blobs/01/23456789", 7000)]);
+        assert_eq!(classify(&both, &spec, None, None, "<cache>")["evidence"]["layer_files"]["compiled_pipeline_files"], 2);
+        // a list of names works as well; the old exact name alone misses the new folder
+        let list_spec = json!({"kind": "victory-pipelines", "book": "created-pipelines.bin", "compiled_dir": ["blobs", "blobs-windows-*"]});
+        assert_eq!(compiled_dirs(&list_spec), vec!["blobs".to_string(), "blobs-windows-*".to_string()]);
+        assert!(in_compiled_dir(&format!("{newdir}/ab/x"), "pipelines", &compiled_dirs(&list_spec)));
+        assert!(!in_compiled_dir(&format!("{newdir}/ab/x"), "pipelines", &["blobs".to_string()]));
+        assert!(!in_compiled_dir("pipelines/blobs", "pipelines", &["blobs*".to_string()]), "a file named like the folder is not in it");
+        assert!(in_compiled_dir("pipelines/blobs/ab/cd/ef", "pipelines", &["blobs*".to_string()]), "any depth below");
     }
 
     #[test]

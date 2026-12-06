@@ -377,12 +377,6 @@ impl Launched {
         }
     }
 
-    /// The Job's handle (borrowed: closed with this value). The commit guard duplicates it for its
-    /// own thread (`crate::commitguard::JobRef`).
-    pub fn job_handle(&self) -> HANDLE {
-        self.job.0
-    }
-
     /// Forced stop of this process and its children (the Job), nothing else.
     pub fn kill(&self) {
         unsafe {

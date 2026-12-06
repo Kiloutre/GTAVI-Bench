@@ -82,6 +82,8 @@ pub struct Assets {
     pub raw_note: String,
     /// the result image's backdrop still (JPEG), None when the run had no still
     pub backdrop_jpg: Option<Vec<u8>>,
+    /// the graphs' data ([`crate::graphs::build`]), embedded so the graphs survive the raw data
+    pub graphs: Option<Value>,
 }
 
 /// The run's file name without extension (the HTML, the result PNG, `-mosaic.jpg`):
@@ -322,39 +324,6 @@ fn shots_svg(rep: &Value) -> String {
     s
 }
 
-/// The per-frame line over every measured shot, one after another.
-fn frames_svg(series: &Value) -> String {
-    let shots: Vec<&Value> = series["shots"].as_array().into_iter().flatten().collect();
-    if shots.is_empty() {
-        return String::new();
-    }
-    let total: f64 = shots.iter().filter_map(|s| s["duration_s"].as_f64()).sum::<f64>().max(1e-6);
-    let mut all: Vec<f64> = shots.iter().flat_map(|s| s["ms"].as_array().into_iter().flatten().filter_map(Value::as_f64)).collect();
-    all.sort_by(|a, b| a.total_cmp(b));
-    let p99 = all.get(((all.len() as f64) * 0.99) as usize).copied().unwrap_or(50.0);
-    let top = (p99 * 1.3).max(50.0).min(1000.0);
-    let (w, h, l) = (1060.0, 220.0, 40.0);
-    let y = |ms: f64| (h - 20.0) * (1.0 - (ms / top).min(1.0)) + 4.0;
-    let mut s = format!("<svg viewBox=\"0 0 {w} {h}\" width=\"100%\" role=img aria-label=\"frame time over the measured shots\">");
-    for (ms, lbl) in [(33.333, "33 ms"), (16.667, "17 ms"), (100.0, "100 ms")] {
-        if ms < top {
-            s += &format!("<line x1={l} x2={w} y1={0:.1} y2={0:.1} stroke=\"rgba(255,255,255,.15)\" stroke-dasharray=\"4 4\"/><text x=2 y={1:.1}>{lbl}</text>", y(ms), y(ms) + 4.0);
-        }
-    }
-    let mut off = 0.0;
-    for sh in shots {
-        let d = sh["duration_s"].as_f64().unwrap_or(0.0);
-        let x0 = l + (w - l) * off / total;
-        let sx = (w - l) / total;
-        let pts: Vec<String> = sh["t"].as_array().into_iter().flatten().zip(sh["ms"].as_array().into_iter().flatten())
-            .filter_map(|(t, m)| Some(format!("{:.1},{:.1}", x0 + t.as_f64()? * sx, y(m.as_f64()?)))).collect();
-        s += &format!("<g><title>{}</title><line x1={x0:.1} x2={x0:.1} y1=0 y2={} stroke=\"rgba(255,255,255,.08)\"/><polyline fill=none stroke=\"#14c8a8\" stroke-width=1 points=\"{}\"/></g>",
-            esc(sh["id"].as_str().unwrap_or("")), h - 16.0, pts.join(" "));
-        off += d;
-    }
-    s + "</svg>"
-}
-
 fn loading_html(rep: &Value) -> String {
     let mut h = String::new();
     if let Some(ld) = rep.pointer("/run/loading").filter(|v| v.is_object()) {
@@ -386,9 +355,12 @@ fn loading_html(rep: &Value) -> String {
 
 fn memory_html(rep: &Value) -> String {
     let mut h = memory_table(rep, &rep["run_summary"]["memory"], "");
-    // 1.0.23: a run the commit guard ended: the game process from the launch to the stop as well
+    // an old (1.0.23/1.0.24) run Bench stopped on low memory: the stored memory up to the stop as well
     if let Some(m) = rep.pointer("/run/commit_guard/memory").filter(|m| m.is_object()) {
         h += &memory_table(rep, m, "from the launch to Bench's stop");
+    } else if let Some(m) = rep.pointer("/run/ended_early/memory").filter(|m| m.is_object()) {
+        // 1.0.25: any other early end
+        h += &memory_table(rep, m, "from the launch to the end of the run");
     }
     h + &pc_ram_html(rep)
 }
@@ -524,10 +496,11 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
         }
         h += "</ul>";
     }
-    // 1.0.23: the commit guard ended the port: its reason in the words the run printed (a warning)
-    if let Some(t) = rep.pointer("/run/commit_guard/text").and_then(Value::as_str) {
-        h += &format!("<h3 class=amber>Stopped by Bench to keep the PC from running out of memory</h3><p class=amber>{} ({})</p>",
-            esc(t), crate::report::FLAG_COMMIT_GUARD_STOP);
+    // 1.0.25: a run that ended early (a crash, the port closed, a timeout): its reason first (a
+    // warning); an old (1.0.23/1.0.24) run Bench stopped on low memory: its stored reason the same way
+    if let Some((b, heading)) = crate::report::early_block(&rep) {
+        let code = if rep.pointer("/run/commit_guard").is_some_and(Value::is_object) { crate::report::FLAG_COMMIT_GUARD_STOP } else { crate::report::FLAG_RUN_ENDED_EARLY };
+        h += &format!("<h3 class=amber>{}</h3><p class=amber>{} ({})</p>", esc(heading), esc(b["text"].as_str().unwrap_or("")), code);
     }
     // what the run started with despite it (owner, 2026-12-04: "Yes, warnings")
     let started: Vec<(String, String)> = rep.pointer("/run/warnings").and_then(|v| v.as_array()).into_iter().flatten()
@@ -535,7 +508,13 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
     if !started.is_empty() {
         h += "<h3 class=amber>Warnings</h3><ul>";
         for ((code, text), words) in started.iter().zip(crate::report::start_warning_words(&rep)) {
-            h += &format!("<li class=amber><b>{}</b>: {} ({})</li>", esc(&words), esc(text), esc(code));
+            // 1.0.25: a warning with no short words of its own (PORT_CRASHED_RELAUNCHED) said its
+            // text twice ("text: text"): once when they are the same
+            if words.trim() == text.trim() || text.trim().is_empty() {
+                h += &format!("<li class=amber><b>{}</b> ({})</li>", esc(&words), esc(code));
+            } else {
+                h += &format!("<li class=amber><b>{}</b>: {} ({})</li>", esc(&words), esc(text), esc(code));
+            }
         }
         h += "</ul>";
     }
@@ -557,10 +536,10 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
     if let Some(note) = crate::report::averages_note(&rep) {
         h += &format!("<p class=muted>{}</p>", esc(&note));
     }
-    if let Some(fr) = &assets.frames {
-        h += &format!("<h3>Every frame of the measured shots</h3>{}", frames_svg(fr));
-    }
     h += "</section>";
+    // the graphs (2026-12-06): from the embedded graph data, else an older HTML's frame series
+    let graphs = assets.graphs.clone().or_else(|| assets.frames.as_ref().map(|fr| crate::graphs::from_frame_series(&rep, fr)));
+    h += &crate::graphs::sections(&rep, graphs.as_ref());
     h += &format!("<section class=card><h2>Port</h2>{}</section>", layer_html(&rep));
     h += &format!("<section class=card><h2>Loading</h2>{}</section>", loading_html(&rep));
     h += &format!("<section class=card><h2>Memory</h2>{}</section>", memory_html(&rep));
@@ -584,6 +563,9 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
     h += &format!("</main><script type=\"application/json\" id=\"{REPORT_ID}\">{}</script>", script_json(&rep));
     if let Some(fr) = &assets.frames {
         h += &format!("<script type=\"application/json\" id=\"{FRAMES_ID}\">{}</script>", script_json(fr));
+    }
+    if let Some(g) = &assets.graphs {
+        h += &format!("<script type=\"application/json\" id=\"{}\">{}</script>", crate::graphs::GRAPHS_ID, script_json(g));
     }
     if let Some(bd) = &assets.backdrop_jpg {
         h += &format!("<script type=\"application/json\" id=\"{BACKDROP_ID}\">\"{}\"</script>", b64_encode(bd));
@@ -688,6 +670,7 @@ pub fn extract_assets(html: &str) -> Assets {
         }
     }
     a.frames = script_block(html, FRAMES_ID).and_then(|b| serde_json::from_str(b).ok());
+    a.graphs = script_block(html, crate::graphs::GRAPHS_ID).and_then(|b| serde_json::from_str(b).ok());
     a.backdrop_jpg = script_block(html, BACKDROP_ID).and_then(|b| serde_json::from_str::<String>(b).ok()).and_then(|t| b64_decode(&t).ok());
     let raw = "<h2>Raw data</h2><p class=muted>";
     if let Some(i) = html.find(raw) {
@@ -725,7 +708,8 @@ mod tests {
         assert_eq!(series["shots"][0]["ms"].as_array().unwrap().len(), 50);
         assert!(series["shots"][0]["ms"].as_array().unwrap().iter().any(|v| v == &json!(250.0)), "the hitch is kept");
         let assets = Assets { card_png: Some(vec![137, 80, 78, 71, 1, 2, 3]), thumbs: vec![("a\"b".into(), vec![0xff, 0xd8, 9])],
-            frames: Some(series), raw_note: "kept in data/ because \"keep raw\" is on".into(), backdrop_jpg: Some(vec![0xff, 0xd8, 1, 2, 3]) };
+            frames: Some(series), raw_note: "kept in data/ because \"keep raw\" is on".into(), backdrop_jpg: Some(vec![0xff, 0xd8, 1, 2, 3]),
+            graphs: Some(json!({"schema": crate::graphs::SCHEMA, "shots": [], "memory": null})) };
         let html = render(&rep, &assets);
         assert!(html.starts_with("<!DOCTYPE html>"));
         assert!(!html.contains("http://") && !html.contains("https://"), "no external reference");

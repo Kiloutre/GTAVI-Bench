@@ -46,7 +46,7 @@ def test_victory_layout_warm_and_stale():
 
 def test_larp_layout_counts_its_blob_files():
     spec = dict(get_profile("larp").data["shader_cache"])
-    assert spec["compiled_dir"] == "blobs" and spec["book"] == "created-pipelines.bin"
+    assert spec["compiled_dir"] == "blobs*" and spec["book"] == "created-pipelines.bin"
     with tempfile.TemporaryDirectory() as d:
         d = Path(d)
         put(d / "list-only", "pipelines/created-pipelines.bin", 2 * MIB)
@@ -60,6 +60,14 @@ def test_larp_layout_counts_its_blob_files():
         put(d / "warm", "pipelines/blobs/01/23456789", 7000)
         s = classify(d / "warm", spec)
         assert s["state"] == "warm" and s["evidence"]["layer_files"]["compiled_pipeline_files"] == 2, s
+        # larp after 2026-12-06: pipelines/blobs-windows-v1-<adapter>-<driver>-<mode>/<2 hex>/<rest> (both layouts counted)
+        nd = "pipelines/blobs-windows-v1-af13-0000026a00000000-plain"
+        put(d / "new", "pipelines/created-pipelines.bin", 2 * MIB)
+        put(d / "new", nd + "/ab/cdef0123", 9000)
+        put(d / "new", nd + "/01/23456789", 7000)
+        put(d / "new", "pipelines/blobs/02/3456789a", 7000)
+        s = classify(d / "new", spec)
+        assert s["state"] == "warm" and s["evidence"]["layer_files"]["compiled_pipeline_files"] == 3, s
 
 
 def test_harness_stamp_checks_build_and_settings():

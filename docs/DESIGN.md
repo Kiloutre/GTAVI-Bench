@@ -249,7 +249,10 @@ windowed, and as evidence a 3840x2160 screenshot in the world with the fps shown
   `runner::plan_run`, which both the run (`start`) and the launcher (`plan_warnings`, a dry run that
   starts nothing) use, so the words are the same: the PortWatch match (closest, not matched, or
   decided after the run for a built-in output), settings skipped, "Press A on the title screen
-  yourself" (no key file), the frame times without administrator rights, a runtime the settings need
+  yourself" (no key file and no press of the port's own; a port whose own automation presses A,
+  `[launch] self_title_press`, gets no title-press warning at all, before Run or in the run, and no
+  detection reason: owner, 2026-12-06; its plan line "title press: the port's own automation: ..." is
+  information only), the frame times without administrator rights, a runtime the settings need
   (DLSS), the card maker override, and (`cache_warning`) shaders that aren't warm. The plan also
   holds the one refusal known before the launch (owner, 2026-12-05: "no, refuse such runs"): a
   camera that can't be pinned (the port cannot pin, no camera map for the game build, an unusable
@@ -278,6 +281,12 @@ windowed, and as evidence a 3840x2160 screenshot in the world with the fps shown
   warning `NV_SHADER_HEAP_DEFAULT` with the value, where it comes from and how to set it; a warn
   flag, never a refusal. Every run of such a profile records an `nv-shader-heap` event, and "not
   checked" with the reason when there is no NVIDIA card or the driver can't be read.
+- **A port build known to stall with this NVIDIA driver** (1.0.25, `[launch.nv_driver_stall]`:
+  `lacks_exe_string`, `driver_from`, `driver_to`, `text`): when the port's executable lacks the
+  fixed builds' string and an NVIDIA card's driver (Windows' DriverVersion, last five digits as
+  NVIDIA's number) lies in the range, the launcher shows the profile's text as warning
+  `NV_DRIVER_STALL` before Run, with the driver found. Never a refusal; nothing is changed. larp:
+  builds before 2026-12-06 (no `LARP_NVIDIA_SHADOW_REPLACE`) on 616.00 to 620.99.
 - **Closest PortWatch** (owner, 2026-12-04: "allow those builds to run the closest possible setting
   to portwatch when the exact portwatch isn't available ... serve a warning and mention which
   setting doesn't match"; `portwatch::plan`). When the checks above would refuse a port, the run
@@ -791,7 +800,12 @@ Checks without data are recorded as `not available` and do not hold the run back
 `world_entry_s` (600 s, from the title gate's end to world; the gate has its own `title_timeout_s`)
 and `ready_s` (360 s, world to ready); either aborts the
 run with the reason (for example "the scene did not settle within 360 s after world entry (2
-pipelines being made)").
+pipelines being made)"). Since 1.0.25 `world_entry_s` is a limit on no progress: past it, the wait
+goes on while files keep appearing or changing in the run's shader cache (listed every 20 s, four
+folders deep), with no limit of its own, and the run fails only after the limit and 180 s without
+a change ("no progress for N s", with when the cache last changed). The status then reads "Waiting
+for the world: the port is still building shaders" with no countdown; events `world-wait-extended`
+and `world-wait-ended`; a warning on the result says how long the port took. Stop ends it at once.
 
 **A warm-up pass has no time limit** (owner, 2026-12-04: "should never give up at this step at all really, manual cancellation only"). In a warm-up pass (a "Warm up shaders" job, or a Run's own warm-up pass) the window wait, the layer's preload and pre-launch commands, the title gate (`title_timeout_s`), `world_entry_s`, `ready_s`, the drain after the route (`warmup_drain_s`) and the whole-run watchdog's phase cap are all unlimited: the runner replaces them with a 30-day stand-in that no pass reaches, and the overlay, the launcher and `status` never show "gives up at/in" for a warm-up pass. It ends when the warm-up is done, when the game exits by itself (a failure with its reason: "the process exited ..."), or when the user presses Cancel (polled in every wait loop, 100 to 250 ms). The time-left estimate (`warmprog`) works without the drain cap (it keeps its own bound of a multiple of the expected length). Left as they were: the measured pass's own limits (`window_s`, `world_entry_s`, `ready_s`, title timeout, stream gate `timeout_s` and camera state wait, which move on and flag the shot), the graceful-close wait, the post-run watchdog step, and `no_detection_wait_s` (a fixed wait, not a limit). The retired config keys `[prewarm] preload_max_s` and a scenario's `warmup_drain_s` are read and ignored.
 
@@ -1246,6 +1260,7 @@ The owner approved the recommendations of the GTAVI research note `analysis/gtav
   - `[prewarm] seed_from`.
 - **Never a source.** This Bench-to-Bench seed never reads the owner's own caches: `%LOCALAPPDATA%\victory`, `\revictory`, `\leonida`, `\<prefix>` and anything under `GTAVI-owner-layers`. Copying the owner's play cache is a separate step with its own rules ("Seed from the play cache" below), which runs first.
 - **Choice.** The newest stamp wins; ties go to the longer used list.
+- **Off.** `[prewarm] seed = false` in config.toml (1.0.25; default true) turns this Bench-to-Bench seed off: no candidate is looked for, `prewarm-plan` says why (`seed.why`), and nothing is copied. The plan line that offers such a seed names the key. `[prewarm] play_seed` (the owner's play cache) is a separate key and keeps its meaning.
 - **Records.** The copy goes to temporary names first and never overwrites or deletes anything. It writes `.gtavi-bench-seed.json` (source, files, the source stamp's provenance) at the cache root. The run's events record `prewarm-plan` (every candidate and why it was taken or not) and `prewarm-seed` (files, bytes, seconds, or the error). The same records go into run.json `prewarm` and the report's `shader_cache.prewarm`.
 
 **Preload limits (1.0.12).** A port's own preload must never take the whole PC (2026-12-05: Arbor-mix's preload, 23 pipeline processes on a 24-thread PC at normal priority, froze the desktop). Every launch (bench-core `preloadcap`):
@@ -1525,30 +1540,20 @@ Reported per measured segment and for the run, for the exact game process (the g
 
 Machine-wide numbers (available memory, host CPU, disk busy, the layer's own memory-pressure messages) go in `host_context`, marked `secondary`: they are context, not the game's usage and never evidence of a saving.
 
-### Commit guard
+### The PC's memory never ends a port
 
-1.0.22 (`bench_win::commitguard`). While a port runs, Bench reads the PC's free system commit (what
-Windows can still promise programs: memory plus page file) every second, every half second once it
-is under four times the floor (at least 4 GiB). When it is under the floor on two samples in a row, at
-most 1.5 s apart, and the commit limit did not grow between them (a page file Windows is still
-enlarging makes room by itself), Bench reads the port's Job (its processes, their private commit and
-names, into fixed buffers: nothing on that path allocates), ends the Job at once (only what the run
-started; no graceful close, there is no time for one) and records `commit-guard-stop` with the floor,
-free commit and limit at the stop, the processes and their commit, and free commit after. The run's
-reason says it in those words; the report carries the warning `COMMIT_GUARD_STOP` with the same text;
-shots measured before the stop keep their numbers. The floor is `[memory] commit_floor_mib` (default
-1024; 0: off). Nothing before Run refuses a run for it: a PC with less than 1 GiB of commit left is
-already refusing allocations. Why: a larp run on 2026-12-06 grew from 26 GB to 61 GB of private commit
-in three minutes, until the commit limit was reached and larp ended on a failed allocation; every other
-program was refused memory in those seconds. The tool's own allocator survives such a moment
-(`crashguard`: a 64 MB reserve given back, retries); the guard commits that reserve again after a stop.
+Bench measures memory; it does not act on it (owner, 2026-12-06). 1.0.22 to 1.0.24 ended the port
+when the PC's free system commit fell under a floor; 1.0.25 removed that. A config.toml that still
+sets `[memory] commit_floor_mib` loads as before and the key is ignored. Run folders from those
+versions may hold a `commit-guard-stop` event, a `COMMIT_GUARD_STOP` flag and a `run.commit_guard`
+block: reports made from them show the stored text and memory as they are; no new run makes them.
 
 ### Second start after an early crash
 
 1.0.24 (`bench_core::relaunch`, `runner::run_with_relaunch`). When the port's first start of a run
 ends in a crash (an exception exit code or a recorded exception) before the game world, Bench starts
 it once more with the same plan and settings, in the same run folder. Never after: a close from
-outside, Stop or Cancel, the commit guard's stop, Bench's own close, a clean exit, a crash after the
+outside, Stop or Cancel, Bench's own close, a clean exit, a crash after the
 world, or the watchdog. Once per run. The shader cache and the port's home stay as the first start
 left them; the save copy and the per-run data folder are made fresh. The first start's files move to
 `data\attempt-1` (never deleted, also when raw data is not kept), its events are copied into
@@ -1633,7 +1638,8 @@ when it has frame times, and the run is always `valid`. Reports made before 1.0.
 | `FRAME_ROWS_SKIPPED` | warn | 1.0.19: rows of the port's per-frame log that could not be read (a frame time that is not a finite number above 0, such as NaN or inf, or a time that is not a number) were skipped and counted; before, one such row stopped the whole report |
 | `PRESENT_EVENTS_GAP` | warn | 1.0.19: Bench's own present capture (Windows present events) lost events or could not trace some presents (run.json `external_tools.present_etw.warning`); its frames are kept and the gap is named |
 | `CAMERA_NOT_RESTORED` | warn | 1.0.19: after the run the camera (or the clock) pin could not be fully undone in the game (event `camera-restore`, with the sites not put back); the measurement is not affected |
-| `COMMIT_GUARD_STOP` | warn | 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`; "Commit guard"): which process held how much private commit, free commit at the stop; shots measured before it keep their numbers |
+| `COMMIT_GUARD_STOP` | warn | only in run folders from 1.0.22 to 1.0.24 (event `commit-guard-stop`; "The PC's memory never ends a port"): read back with its stored text; no run makes it since 1.0.25 |
+| `RUN_ENDED_EARLY` | warn | 1.0.25: the run ended before its path for another reason (event `run-ended-early`: the game crashed, the port's process ended or was closed from outside, a step timed out); the report is still written (`run.ended_early`: the reason first, the game's memory from the launch to the end), every shot is "not measured", and the follow-on warnings name the end as their cause; when the port crashed before the world on both starts (`PORT_CRASHED_RELAUNCHED`), this is the second start's end and its reason names both crashes; a first start followed by a second writes no report of its own |
 | `PORT_CRASHED_RELAUNCHED` | warn | 1.0.24: the port crashed before the game world on its first start and Bench started it once more; the result is from the second start (events `relaunch`, `attempt-event`; first start's files in `data\attempt-1`; "Second start after an early crash"); every number kept |
 | `FSR_UNAVAILABLE`, `XESS_UNAVAILABLE` | warn / info | as `DLSS_UNAVAILABLE`, for AMD's FidelityFX upscaler and Intel's XeSS files |
 | `T0_FALLBACK` | warn | no pin event; t0 = world entry + the path's pin offset |

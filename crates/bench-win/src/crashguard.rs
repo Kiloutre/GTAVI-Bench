@@ -157,22 +157,6 @@ pub fn install(home: &Path, version: &'static str) {
     });
 }
 
-/// Commit the reserve again after it was given back (a failed allocation took it): the commit
-/// guard calls this once it has ended a port and memory is back (1.0.22). True when a reserve is held.
-pub fn refill_reserve() -> bool {
-    if !RESERVE.load(Ordering::SeqCst).is_null() {
-        return true;
-    }
-    let r = unsafe { VirtualAlloc(std::ptr::null_mut(), RESERVE_BYTES, MEM_COMMIT_RESERVE, PAGE_READWRITE) };
-    if r.is_null() {
-        return false;
-    }
-    if RESERVE.compare_exchange(std::ptr::null_mut(), r, Ordering::SeqCst, Ordering::SeqCst).is_err() {
-        unsafe { VirtualFree(r, 0, MEM_RELEASE) };
-    }
-    true
-}
-
 /// The run that is going on: its game's PID (asked to close if memory never comes back) and its
 /// folder (which gets a copy of every crash note).
 /// Returns the registration's token for [`clear_run_if`].
@@ -504,7 +488,6 @@ unsafe impl GlobalAlloc for GuardAlloc {
 mod tests {
     use super::*;
     use std::cell::Cell;
-    use std::fmt::Write as _;
 
     #[test]
     fn a_late_run_never_clears_the_next_runs_registration() {

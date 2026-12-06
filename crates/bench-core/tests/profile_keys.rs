@@ -21,6 +21,8 @@ const READ: &[&str] = &[
     "launch.nv_shader_heap_min_mb", "launch.pipelines_up_front", "launch.self_title_press", "launch.settings_file", "launch.settings_file_format",
     "launch.clear_files", "launch.preload_jobs_env", "launch.keys_file_format", "launch.keys_taken_log", "launch.preload_window_classes",
     "launch.write_file", "launch.write_file.path", "launch.write_file.text",
+    "launch.nv_driver_stall", "launch.nv_driver_stall.lacks_exe_string", "launch.nv_driver_stall.driver_from",
+    "launch.nv_driver_stall.driver_to", "launch.nv_driver_stall.text",
     "launch.runtime", "launch.runtime.env", "launch.runtime.file", "launch.runtime.search", "launch.runtime.flag", "launch.runtime.wanted_when",
     // [capabilities] (layers::CAPABILITY_KEYS and the rest)
     "capabilities", "capabilities.key_file_input", "capabilities.live_settings", "capabilities.camera_pin", "capabilities.clock_pin",

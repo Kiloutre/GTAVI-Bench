@@ -863,11 +863,13 @@ fn capabilities(p: &layers::Profile) -> Vec<Capability> {
             note: format!("{applied} of the nine benchmark settings applied"),
         }
     }];
-    let self_press = p.data.pointer("/launch/self_title_press").map(vstr).filter(|s| !s.is_empty());
-    out.push(row("Key-file input (no focus)", "key_file_input", &match &self_press {
-        Some(how) => format!("no key file: the port presses A on the title screen itself ({how})"),
-        None => "no key file: press A on the title screen yourself".into(),
-    }));
+    // a port whose own automation presses A on the title screen (`[launch] self_title_press`) gets
+    // no key-file row: nobody has to press anything, and the plan's "title press:" line says how
+    // it passes the title (owner, 2026-12-06: the "presses A on the title screen itself" text removed)
+    let self_press = p.data.pointer("/launch/self_title_press").map(vstr).is_some_and(|s| !s.is_empty());
+    if !(self_press && !p.has("key_file_input")) {
+        out.push(row("Key-file input (no focus)", "key_file_input", "no key file: press A on the title screen yourself"));
+    }
     out.push(frame_log_row(row("Frame log", "frame_log", ""), caps.get("frame_log_summary").map(|v| !vstr(v).is_empty()).unwrap_or(false), host().present_capture));
     out.push(row("Shader-compile count", "shader_compile_log", "pipelines compiled during the run are not counted"));
     out.push(row("Camera pinning", "camera_pin", "no camera control: runs are refused (GTAVI-Bench measures only with a pinned camera)"));
@@ -1436,8 +1438,6 @@ impl Service for RealService {
         if !named.is_empty() {
             out.blockers.push(format!("a launch variable names the user's own layer data (never allowed): {}", named.join(", ")));
         }
-        // 1.0.23: the commit guard, as information (it refuses nothing)
-        out.lines.push(bench_win::commitguard::plan_line(&cfg));
         // 1.0.24: one more start after a crash before the game world, as information
         out.lines.push(bench_core::relaunch::plan_line(&cfg));
         // PortWatch: the game's output must be able to reach 3840x2160
@@ -2282,5 +2282,22 @@ mod port_cache_tests {
         fsr.insert("upscaler".into(), json!("none"));
         let rt = layers::find_runtime(&p, &fsr, exe, &|_| None, &|_| false);
         assert_eq!(runtime_less(&p, &fsr, rt.as_ref()).0, Vec::<String>::new());
+    }
+}
+
+/// 1.0.25: the memory floor of 1.0.22 to 1.0.24 is gone; a config.toml that still sets it loads
+/// with no error and the key is ignored.
+#[cfg(test)]
+mod removed_key_tests {
+    use super::*;
+
+    #[test]
+    fn a_config_with_the_removed_memory_floor_loads_without_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("config.toml"), "[memory]\ncommit_floor_mib = 1024\n\n[collectors]\npretest_seconds = 3\n").unwrap();
+        let svc = RealService::with(tmp.path().to_path_buf(), TestOptions::default());
+        let cfg = svc.tool_config();
+        assert!(cfg.get("config_error").is_none(), "{cfg}");
+        assert_eq!(cfg["collectors"]["pretest_seconds"], 3, "the rest of the file is in effect");
     }
 }

@@ -277,8 +277,13 @@ fn streaming_part(sets: &ShotSets) -> Value {
         if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
     });
     let stream_flagged = |sh: &Value| flag_codes(sh).iter().any(|c| STREAM_FLAGS.contains(&c.as_str()) || c.starts_with("LATE_TEXTURE"));
+    // a streaming shot counts as "streamed in" only when it was measured (it has frames): a shot
+    // with no data is no evidence either way, never a full mark (a run stopped before its shots
+    // scored 2000 here on 1.0.23); a streaming flag or a settle time is evidence of its own
+    let has_frames = |sh: &Value| f(sh, "/frame_time/frames").unwrap_or(0.0) > 0.0 && f(sh, "/frame_time/duration_s").unwrap_or(0.0) > 0.0;
     let gated: Vec<&&Value> = sets.usable.iter()
-        .filter(|s| s.get("stream_settle_s").is_some() || s.get("category").and_then(Value::as_str) == Some(STREAMING_CATEGORY) || stream_flagged(s))
+        .filter(|s| s.get("stream_settle_s").is_some() || stream_flagged(s)
+            || (s.get("category").and_then(Value::as_str) == Some(STREAMING_CATEGORY) && has_frames(s)))
         .collect();
     let share = (!gated.is_empty()).then(|| gated.iter().filter(|s| stream_flagged(s)).count() as f64 / gated.len() as f64);
     let none = "no streaming shot in this run";
@@ -299,11 +304,21 @@ fn streaming_part(sets: &ShotSets) -> Value {
 
 fn memory_part(rep: &Value) -> Value {
     let (pid, label, w) = PARTS[2];
-    let measured = |p: &str| (s(rep, &format!("{p}/status")) == Some("measured")).then(|| ()).and(Some(()));
-    let commit = measured("/run_summary/memory/private_commit_gib").and_then(|_| f(rep, "/run_summary/memory/private_commit_gib/peak"));
-    let hard = measured("/run_summary/memory/hard_faults").and_then(|_| f(rep, "/run_summary/memory/hard_faults/per_s"));
-    let vram = measured("/run_summary/memory/gpu_dedicated_gib").and_then(|_| f(rep, "/run_summary/memory/gpu_dedicated_gib/peak"));
-    let shared = measured("/run_summary/memory/gpu_shared_gib").and_then(|_| f(rep, "/run_summary/memory/gpu_shared_gib/peak"));
+    // the measured pass's memory; for a run the commit guard stopped before any measured window,
+    // the game's memory from the launch to the stop (the same figures the report shows), so the
+    // part and the report agree: only missing data is "not measured"
+    let has = |base: &str| ["private_commit_gib", "hard_faults", "gpu_dedicated_gib"].iter()
+        .any(|k| s(rep, &format!("{base}/{k}/status")) == Some("measured"));
+    // (1.0.25: or any other early end's, `run.ended_early`)
+    let base = if has("/run_summary/memory") { "/run_summary/memory" }
+        else if has("/run/commit_guard/memory") { "/run/commit_guard/memory" }
+        else if has("/run/ended_early/memory") { "/run/ended_early/memory" }
+        else { "/run_summary/memory" };
+    let measured = |k: &str, v: &str| (s(rep, &format!("{base}/{k}/status")) == Some("measured")).then(|| f(rep, &format!("{base}/{k}/{v}"))).flatten();
+    let commit = measured("private_commit_gib", "peak");
+    let hard = measured("hard_faults", "per_s");
+    let vram = measured("gpu_dedicated_gib", "peak");
+    let shared = measured("gpu_shared_gib", "peak");
     let mut comps = vec![
         Comp::new("private_commit_peak", "Game process private commit, peak", "GiB", 16.0, Form::Lower,
             need(commit, "the game process's private commit was not measured")),
@@ -318,6 +333,11 @@ fn memory_part(rep: &Value) -> Value {
         comps.push(Comp::new("gpu_shared_peak", "Game process shared GPU memory, peak (spill into system RAM)", "GiB", 2.0, Form::Lower, Ok(sh)));
     }
     let mut notes = vec!["the game process's own memory (combined game+port when they share a process), never the machine's".to_string()];
+    if base == "/run/commit_guard/memory" {
+        notes.insert(0, "from the launch to Bench's stop: the commit guard ended the port before any measured shot, so this is not the measured pass's memory and compares with no full run".to_string());
+    } else if base == "/run/ended_early/memory" {
+        notes.insert(0, "from the launch to the end of the run: the run ended before any measured shot, so this is not the measured pass's memory and compares with no full run".to_string());
+    }
     match f(rep, "/system/ram/total_gib") {
         Some(g) => notes.push(format!("hard faults depend on the machine's RAM as well as the port: this machine has {g:.1} GiB; compare with care across machines")),
         None => notes.push("hard faults depend on the machine's RAM as well as the port (the machine's RAM is not recorded)".to_string()),
@@ -606,9 +626,11 @@ const DOT: &str = " \u{00b7} ";
 /// The game process's memory over the measured window; None when no counter was measured.
 pub fn game_ram(rep: &Value) -> Option<GameRam> {
     game_ram_of(&rep["run_summary"]["memory"], "").or_else(|| {
-        // a run the commit guard ended before any measured window (1.0.23): the memory from the
-        // launch to the stop, labelled so (not a score input)
+        // an old (1.0.23/1.0.24) run stopped on low memory before any measured window: the memory from the
+        // launch to the stop, labelled so (the memory part uses the same window, with a note)
         rep.pointer("/run/commit_guard/memory").and_then(|m| game_ram_of(m, ", from the launch to Bench's stop"))
+            // 1.0.25: any other early end (a crash, the port closed, a timeout)
+            .or_else(|| rep.pointer("/run/ended_early/memory").and_then(|m| game_ram_of(m, ", from the launch to the end of the run")))
     })
 }
 

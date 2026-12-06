@@ -23,7 +23,8 @@ pub const FLAG_PORT_SWITCHES: &str = "PORT_SWITCHES_SET";
 pub const FLAG_PRESENT_EVENTS_GAP: &str = "PRESENT_EVENTS_GAP";
 /// 1.0.19: the camera or clock pin was not fully undone after the run (event `camera-restore`).
 pub const FLAG_CAMERA_NOT_RESTORED: &str = "CAMERA_NOT_RESTORED";
-/// 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`).
+/// Run folders from 1.0.22 to 1.0.24 only: Bench stopped the port on low memory (event
+/// `commit-guard-stop`). Removed in 1.0.25; read back, never made.
 pub const FLAG_COMMIT_GUARD_STOP: &str = "COMMIT_GUARD_STOP";
 const GIB: f64 = (1u64 << 30) as f64;
 const HOST_CPU_WARN_PCT: f64 = 90.0;
@@ -1133,6 +1134,15 @@ pub fn warm_then_measure(meta: &Value) -> bool {
     meta.get("warm_then_measure").map(truthy).unwrap_or(false)
 }
 
+/// "Warm shaders and run" whose warm-up never finished (run.json `warmup_before` false: the run
+/// ended during it, e.g. the commit guard's stop): nothing was measured after a warm-up.
+pub fn wtm_cut_short(meta: &Value) -> bool {
+    warm_then_measure(meta) && meta.get("warmup_before") == Some(&Value::Bool(false))
+}
+
+/// The note of a warm-up cut short (the shader cache record, summary.md).
+pub const WTM_CUT_NOTE: &str = "the warm-up in this game process was started and cut short before it finished: no shot was measured after a finished warm-up";
+
 /// The run's frame-time row (`run_summary.frame_time`) pools the steady-state shots only: the
 /// streaming shots (fast camera runs) are measured on their own. Its label says so wherever it is
 /// shown next to the shots (mandy 2026-12-04: the run row's 3 frames of 1 s or more against 6 in
@@ -1269,8 +1279,12 @@ fn shader_cache_block(meta: &Value, profile: &Profile, rows: Vec<Value>, first_u
     // "Warm shaders and run": the warm-up in the same process (its length and the shaders it made)
     if warm_then_measure(meta) {
         let w = meta.get("warm_then_measure_warmup").cloned().unwrap_or(json!({}));
+        let cut = wtm_cut_short(meta);
         b["warm_then_measure"] = json!({"same_process": true, "warmup_s": w.get("warmup_s").cloned().unwrap_or(Value::Null),
-            "shaders_compiled": w.get("shaders_compiled").cloned().unwrap_or(Value::Null), "note": WTM_NOTE});
+            "shaders_compiled": w.get("shaders_compiled").cloned().unwrap_or(Value::Null), "note": if cut { WTM_CUT_NOTE } else { WTM_NOTE }});
+        if cut {
+            b["warm_then_measure"]["finished"] = json!(false);
+        }
     }
     b
 }
@@ -1316,11 +1330,105 @@ fn id_inputs(run: &RunData, sc: &Loaded, path: &Loaded, preset: &Loaded) -> Stri
 }
 
 const T0_FALLBACK_SOURCE: &str = "world_entry_plus_offset";
-/// t0 of a run the commit guard ended before the path could start: the stop.
+/// t0 of an old (1.0.22 to 1.0.24) run Bench stopped on low memory before the path could start: the stop.
 const T0_GUARD_SOURCE: &str = "commit_guard_stop";
 
-/// The commit guard's stop (`run.commit_guard`, 1.0.23): what it saw and the game process's memory
-/// from the launch to the stop (the shots' windows hold none when the stop came before them).
+/// t0 of a run that ended early for another reason (crash, closed, timeout) before the path could
+/// start: the end (1.0.25).
+const T0_EARLY_SOURCE: &str = "run_ended_early";
+/// A run that ended before its path (1.0.25): a crash, the port's process ending or closed from outside, a timeout.
+pub const FLAG_RUN_ENDED_EARLY: &str = "RUN_ENDED_EARLY";
+
+const GUARD_TEXT_FALLBACK: &str = "Bench stopped the port to keep the PC from running out of memory";
+const GUARD_EXIT: &str = "the commit guard ended the port at once to keep the PC from running out of memory (no graceful close was asked)";
+/// Read side only (run folders from 1.0.22 to 1.0.24, whose port Bench stopped on low memory):
+/// 1.0.22-1.0.23 stop texts carried this sentence whatever was measured.
+const GUARD_OLD_SHOTS: &str = " Shots measured before the stop keep their numbers.";
+
+/// An old run's stored stop in words (read side only), with what the shots kept:
+/// "keep their numbers" only when shots were measured before the stop (1.0.23 said it after a stop
+/// during the warm-up, before any shot).
+pub fn guard_text(stop: &str, measured: usize, total: usize) -> String {
+    ended_text(stop, measured, total, "the stop")
+}
+
+/// [`guard_text`] for any early end (`at`: "the stop", "the end of the run").
+pub fn ended_text(reason: &str, measured: usize, total: usize, at: &str) -> String {
+    let base = reason.trim_end().strip_suffix(GUARD_OLD_SHOTS.trim_start()).map(str::trim_end).unwrap_or(reason.trim_end()).to_string();
+    let base = if base.ends_with('.') { base } else { format!("{base}.") };
+    match (measured, total) {
+        (0, 0) => base,
+        (0, t) => format!("{base} No shot had been measured before {at} (0 of {t})."),
+        (m, t) => format!("{base} The {m} of {t} shot{} measured before {at} keep their numbers.", if t == 1 { "" } else { "s" }),
+    }
+}
+
+/// How a run ended before its measured shots (1.0.25): an old run's stored stop (event
+/// `commit-guard-stop`, 1.0.22 to 1.0.24) or an early end the runner recorded (`run-ended-early`: a crash, the
+/// port's process ending or closed from outside, a timeout). The follow-on warnings name it as
+/// their cause instead of reading like separate faults.
+struct EarlyEnd {
+    t: f64,
+    guard: bool,
+    /// "the commit guard stopped the run", "the game crashed", ...
+    cause: &'static str,
+    ev: Value,
+}
+
+fn early_end(run: &RunData) -> Option<EarlyEnd> {
+    let find = |name: &str| run.events.iter().find(|e| e.get("event").and_then(|v| v.as_str()) == Some(name));
+    if let Some(e) = find("commit-guard-stop") {
+        return Some(EarlyEnd { t: e["t"].as_f64()?, guard: true, cause: "the commit guard stopped the run", ev: e.clone() });
+    }
+    let e = find("run-ended-early")?;
+    let cause = match e["kind"].as_str() {
+        Some("crash") => "the game crashed",
+        Some("closed_from_outside") => "the port was closed from outside",
+        Some("ended") => "the port's process ended",
+        Some("timeout") => "a step of the run timed out",
+        _ => "the run ended early",
+    };
+    Some(EarlyEnd { t: e["t"].as_f64()?, guard: false, cause, ev: e.clone() })
+}
+
+/// The heading of an early end (summary.md, the HTML), by `run.ended_early.kind`.
+fn ended_heading(kind: &str) -> &'static str {
+    match kind {
+        "crash" => "The game crashed before the measured shots",
+        "closed_from_outside" => "The port was closed from outside before the measured shots",
+        "ended" => "The port's process ended before the measured shots",
+        "timeout" => "A step timed out before the measured shots",
+        _ => "The run ended before the measured shots",
+    }
+}
+
+/// The early end's block of a report: `run.commit_guard` or `run.ended_early` (1.0.25), with its
+/// heading, the reason text, and the memory from the launch to the end.
+pub fn early_block(rep: &Value) -> Option<(&Value, &'static str)> {
+    if let Some(b) = rep.pointer("/run/commit_guard").filter(|b| b.is_object()) {
+        return Some((b, "Stopped by Bench to keep the PC from running out of memory"));
+    }
+    let b = rep.pointer("/run/ended_early").filter(|b| b.is_object())?;
+    Some((b, ended_heading(b["kind"].as_str().unwrap_or(""))))
+}
+
+/// `run.ended_early` (1.0.25): the reason, what ended the run, and the game process's memory from
+/// the launch to the end.
+fn ended_early_block(run: &RunData, e: &Value, text: String) -> Value {
+    let t = e["t"].as_f64().unwrap_or(0.0);
+    let launch = load_marks(run).launch;
+    let kind = e["kind"].as_str().unwrap_or("failed");
+    let mut b = json!({"text": text, "kind": kind, "heading": ended_heading(kind),
+                       "after_launch_s": launch.map(|l| num(round(t - l, 1))).unwrap_or(Value::Null)});
+    if let Some(l) = launch {
+        b["memory"] = memory_block(run, l, t + 1.0).0;
+        b["memory_window"] = json!("from the launch to the end of the run");
+    }
+    b
+}
+
+/// An old run's stored stop (`run.commit_guard`, 1.0.23/1.0.24 run folders; read side only): what
+/// was recorded and the game process's memory from the launch to the stop.
 fn commit_guard_block(run: &RunData, e: &Value) -> Value {
     let t = e["t"].as_f64().unwrap_or(0.0);
     let launch = load_marks(run).launch;
@@ -1444,8 +1552,19 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             unc.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")), None);
     }
     let sc_before = meta.pointer("/shader_cache/state").and_then(|v| v.as_str());
+    // the commit guard's stop (1.0.22), read once: the follow-on warnings say when it is their cause
+    let early = early_end(run);
+    let guard_stop = early.as_ref().filter(|e| e.guard).map(|e| &e.ev);
+    let end_t = early.as_ref().map(|e| e.t);
+    let cause = early.as_ref().map(|e| e.cause).unwrap_or("");
+    let wtm_cut = wtm_cut_short(meta);
     if matches!(sc_before, Some("cold" | "stale" | "partial" | "unknown")) && !meta.get("warmup_before").map(truthy).unwrap_or(false) {
-        if prewarm_preloaded(meta) {
+        if wtm_cut {
+            // 1.0.25: one true statement (it said "no warm-up pass ran" next to "measured after a
+            // warm-up" on a larp run the guard stopped during the warm-up)
+            flags.add("SHADER_CACHE_NOT_WARM", "warn", format!("the shader cache was {} before the run; the warm-up in this game process (Warm shaders and run) was started and cut short {} before it finished, so no shot was measured after a finished warm-up",
+                sc_before.unwrap(), if guard_stop.is_some() { "by the commit guard's stop".to_string() } else if early.is_some() { format!("when {cause}") } else { "by the end of the run".to_string() }), None);
+        } else if prewarm_preloaded(meta) {
             // the port precompiled before its window: pipelines outside its list may still compile in the world (see compiles)
             flags.add("SHADER_CACHE_PRELOADED", "info", format!("the shader cache was {} before the run; no warm-up pass ran, the port precompiled its shaders and listed pipelines before the game started (shader_cache.prewarm); pipelines outside its list may still compile in the world", sc_before.unwrap()), None);
         } else {
@@ -1455,7 +1574,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     if meta.get("warmup_pass").map(truthy).unwrap_or(false) {
         flags.add("WARMUP_PASS", "warn", "this run was a shader warm-up pass, not a regular measured run", None);
     }
-    if warm_then_measure(meta) {
+    if warm_then_measure(meta) && !wtm_cut {
         flags.add("WARM_THEN_MEASURE", "info", WTM_NOTE, None);
     }
     let requires: Vec<String> = path.data.get("requires").and_then(|v| v.as_array()).into_iter().flatten().map(py_str).collect();
@@ -1476,15 +1595,15 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     if t0_source == T0_FALLBACK_SOURCE {
         flags.add("T0_FALLBACK", "warn", "no camera-pin event: t0 is world entry plus the path's pin offset", None);
     }
-    // a port the commit guard ended before its world still gets its report (owner, 2026-12-06):
-    // the path is placed at the stop, so every shot is "not measured" (no frames), and the memory
-    // from the launch to the stop is in `run.commit_guard`
-    let guard_stop = run.events.iter().find(|e| e.get("event").and_then(|v| v.as_str()) == Some("commit-guard-stop"));
-    let t0 = match (t0, guard_stop.and_then(|e| e["t"].as_f64())) {
+    // a run that ended before its world still gets its report (1.0.25): the path is placed at the
+    // end, so every shot is "not measured" (no frames), and the memory from the launch to the end
+    // is in `run.ended_early`; read side only: a run folder from 1.0.22 to 1.0.24 whose port Bench
+    // stopped on low memory regenerates the same way, with `run.commit_guard`
+    let t0 = match (t0, early.as_ref()) {
         (Some(t), _) => t,
-        (None, Some(t)) => {
-            t0_source = T0_GUARD_SOURCE;
-            t
+        (None, Some(e)) => {
+            t0_source = if e.guard { T0_GUARD_SOURCE } else { T0_EARLY_SOURCE };
+            e.t
         }
         (None, None) => return Err("cannot place the path: no camera-pin event, marker or world entry in the run".into()),
     };
@@ -1569,10 +1688,13 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         flags.add(FLAG_CAMERA_NOT_RESTORED, "warn", format!("the camera was not fully put back in the game after the run (the measurement is not affected): {}",
             e["error"].as_str().unwrap_or("no reason recorded")), None);
     }
-    // 1.0.22: the commit guard ended the port before the PC ran out of memory (a warning: the shots
-    // measured before the stop keep their numbers)
+    // read side only (run folders from 1.0.22 to 1.0.24): the stored stop, a warning with its stored text
     if let Some(e) = guard_stop {
-        flags.add(FLAG_COMMIT_GUARD_STOP, "warn", e["text"].as_str().unwrap_or("Bench stopped the port to keep the PC from running out of memory").to_string(), None);
+        // the detail gets what the shots kept once they are counted (below)
+        flags.add(FLAG_COMMIT_GUARD_STOP, "warn", e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK).to_string(), None);
+    } else if let Some(e) = early.as_ref() {
+        // 1.0.25: any other early end, its reason first (the runner's words); a warning, never a verdict
+        flags.add(FLAG_RUN_ENDED_EARLY, "warn", e.ev["text"].as_str().unwrap_or(e.cause).to_string(), None);
     }
 
     // --- segments
@@ -1778,6 +1900,10 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             flags.add(code, sev, format!("{}: {}", e["name"].as_str().unwrap_or("?"), e["detail"].as_str().unwrap_or("")), Some(id));
             state_codes.push(code.to_string());
         }
+        // 1.0.25: the run ended (the commit guard's stop, a crash, ...) before this segment began, or
+        // during it: the follow-on warnings say so instead of reading like separate faults (each still shown)
+        let stopped_before = end_t.is_some_and(|g| g <= a);
+        let stopped_in = end_t.filter(|g| a < *g && *g < b);
         let (ft, s_start, s_end, straddle) = frame_block(run, a, b, &mw);
         // the summary lines behind the segment's numbers (no per-frame source): how many, and how
         // many straddle a boundary and count by their part inside it
@@ -1875,7 +2001,8 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
             // the camera) in a run without it measured the player's surroundings: a warning (1.0.11), still pooled
             let no_focus = shot.map(|s| needs_focus(s)).unwrap_or(false) && !focus_set;
             if no_focus {
-                flags.add("FOCUS_UNAVAILABLE", "warn", format!("the shot needs the world streamed around the camera and the run had no streaming focus: {focus_why}"), Some(id));
+                let why = if stopped_before && run.event("stream-focus", &[]).is_none() { format!("{cause} before the streaming focus was set") } else { focus_why.clone() };
+                flags.add("FOCUS_UNAVAILABLE", "warn", format!("the shot needs the world streamed around the camera and the run had no streaming focus: {why}"), Some(id));
                 sf.push("FOCUS_UNAVAILABLE");
             }
             windows.push((a, b));
@@ -1898,11 +2025,16 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                 sf.push("FRAMES_FROM_SUMMARY");
             }
             if ft.frames == 0 {
-                flags.add("SEGMENT_INCOMPLETE", "warn", "a measured segment has no frame data", Some(id));
+                flags.add("SEGMENT_INCOMPLETE", "warn", if stopped_before { format!("no frame data: {cause} before this shot") } else if stopped_in.is_some() {
+                    format!("no frame data: {cause} during this shot") } else { "a measured segment has no frame data".to_string() }, Some(id));
                 sf.push("SEGMENT_INCOMPLETE");
             } else if let (Some(s0), Some(s1)) = (s_start, s_end) {
                 if s1 - s0 < (b - a) * 0.9 {
-                    flags.add("SEGMENT_INCOMPLETE", "warn", "frame data cover less than 90% of a measured segment", Some(id));
+                    let why = match stopped_in {
+                        Some(g) => format!("frame data end where {cause}, {:.1} s into this shot", g - a),
+                        None => "frame data cover less than 90% of a measured segment".into(),
+                    };
+                    flags.add("SEGMENT_INCOMPLETE", "warn", why, Some(id));
                     sf.push("SEGMENT_INCOMPLETE");
                 }
             }
@@ -1914,7 +2046,8 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                 }
             }
             if mem["private_commit_gib"]["samples"] == 0 {
-                flags.add("MEMORY_NOT_SAMPLED", "warn", "no process memory samples in a measured segment", Some(id));
+                flags.add("MEMORY_NOT_SAMPLED", "warn", if stopped_before { format!("no process memory samples: {cause} before this shot (the memory from the launch to the end is in the report)") }
+                    else { "no process memory samples in a measured segment".to_string() }, Some(id));
                 sf.push("MEMORY_NOT_SAMPLED");
             }
             if !mem_notes.is_empty() {
@@ -1936,7 +2069,8 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                 sf.push("CAMERA_UNCONTROLLED");
             } else if pinned_needed {
                 if samples == 0 && run.event("camfreeze", &[("action", json!("patch"))]).is_none() && run.event("camera-pinned", &[]).is_none() {
-                    flags.add("CAMERA_NOT_PINNED", "warn", "the path needs a pinned camera and the run has no pin", Some(id));
+                    flags.add("CAMERA_NOT_PINNED", "warn", if stopped_before { format!("no camera pin: {cause} before the camera was pinned") }
+                        else { "the path needs a pinned camera and the run has no pin".to_string() }, Some(id));
                     sf.push("CAMERA_NOT_PINNED");
                 } else if samples > 0 && cam["max_abs_dev"].as_f64().unwrap_or(0.0) > CAMERA_DEV_EPS {
                     flags.add("CAMERA_DRIFT", "warn", format!("camera moved {} from its pose", py_str(&cam["max_abs_dev"])), Some(id));
@@ -2256,10 +2390,10 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                       "method": if k.get("close_via").map(truthy).unwrap_or(false) { "window close request" } else { "forced" },
                       "graceful_s": k.get("graceful_s").cloned().unwrap_or(Value::Null), "forced": !graceful});
         if !graceful {
-            flags.add("UNGRACEFUL_EXIT", "warn", "the game did not close on request and was stopped", None);
+            flags.add("UNGRACEFUL_EXIT", "warn", if guard_stop.is_some() { GUARD_EXIT.to_string() } else if early.is_some() { format!("{cause} before Bench asked it to close (no graceful close)") } else { "the game did not close on request and was stopped".to_string() }, None);
         }
     } else {
-        flags.add("UNGRACEFUL_EXIT", "warn", "no record of how the game was closed", None);
+        flags.add("UNGRACEFUL_EXIT", "warn", if guard_stop.is_some() { GUARD_EXIT.to_string() } else if early.is_some() { format!("{cause} before Bench asked it to close (no graceful close)") } else { "no record of how the game was closed".to_string() }, None);
     }
     let vmeta = meta.get("video").cloned().unwrap_or(Value::Null);
     let video_file = run.video.get("sha256").map(truthy).unwrap_or(false) || run.video.get("present").map(truthy).unwrap_or(false);
@@ -2324,8 +2458,20 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     // no flag drops a shot or invalidates the run (owner, 2026-12-05); a run where no shot has
     // frames says so, as a warning: its numbers are "not measured"
     let dropped = dropped_shots(&flags, &shot_rows, &shot_segs);
-    if !shot_rows.is_empty() && !shot_rows.iter().any(|r| r["valid"] == json!(true)) {
-        flags.add("NO_VALID_SHOTS", "warn", format!("no shot was measured (no frame times in any of the {} shots)", shot_rows.len()), None);
+    let measured_shots = shot_rows.iter().filter(|r| r["valid"] == json!(true)).count();
+    let shot_total = shot_rows.len();
+    if !shot_rows.is_empty() && measured_shots == 0 {
+        flags.add("NO_VALID_SHOTS", "warn", if early.is_some() {
+            format!("no shot was measured: {cause} before any of the {} shots had frame times", shot_rows.len())
+        } else {
+            format!("no shot was measured (no frame times in any of the {} shots)", shot_rows.len())
+        }, None);
+    }
+    // 1.0.25: the stop's text says what the shots kept only when some were measured before it
+    if let Some(e) = guard_stop {
+        flags.set_detail(FLAG_COMMIT_GUARD_STOP, guard_text(e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK), measured_shots, shot_rows.len()));
+    } else if let Some(e) = early.as_ref() {
+        flags.set_detail(FLAG_RUN_ENDED_EARLY, ended_text(e.ev["text"].as_str().unwrap_or(e.cause), measured_shots, shot_rows.len(), "the end of the run"));
     }
     let rwi = flags.run_wide_invalid();
     for row in shot_rows.iter_mut() {
@@ -2428,6 +2574,9 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
     if let Some(e) = guard_stop {
         report["run"]["commit_guard"] = commit_guard_block(run, e);
+        report["run"]["commit_guard"]["text"] = json!(guard_text(e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK), measured_shots, shot_total));
+    } else if let Some(e) = early.as_ref() {
+        report["run"]["ended_early"] = ended_early_block(run, &e.ev, ended_text(e.ev["text"].as_str().unwrap_or(e.cause), measured_shots, shot_total, "the end of the run"));
     }
     // a short run (or another named shot set): which shots it measured, of how many; compared only
     // with runs of the same set (summarize::caveats); a full run has none

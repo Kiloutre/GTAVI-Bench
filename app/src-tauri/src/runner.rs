@@ -75,6 +75,125 @@ fn warmup_wait_cap_s(measured_s: Option<f64>) -> f64 {
     }
 }
 
+/// 1.0.25: past its limit, the wait for the world goes on while the port still shows progress:
+/// files keep appearing or changing in the run's shader cache (larp on 2026-12-06 sat 20 min on its
+/// title making 71,464 pipelines and was closed at the 1200 s limit while still making them). The
+/// "world was not reached" failure fires only after the limit AND this long with no progress.
+const WORLD_NO_PROGRESS_S: f64 = 180.0;
+/// How often the cache is looked at (a listing of its folders, never every second).
+const CACHE_PROGRESS_EVERY: Duration = Duration::from_secs(20);
+/// Folder depth listed under the cache (larp: pipelines/blobs-*/<2 hex>/<file> = 3).
+const CACHE_PROGRESS_DEPTH: usize = 4;
+
+/// What the wait for the world does now ([`world_wait_verdict`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum WorldWait {
+    /// within the limit
+    Wait,
+    /// past the limit, the port still makes progress: go on waiting
+    Extended,
+    /// past the limit and no progress for [`WORLD_NO_PROGRESS_S`]: the failure
+    Fail,
+    /// the user's Stop: at once, whatever else
+    Cancelled,
+}
+
+/// The world wait's rule: `elapsed` since the wait began, its `limit`, seconds since the last sign
+/// of progress (None: none seen in this wait).
+pub(crate) fn world_wait_verdict(cancelled: bool, elapsed: f64, limit: f64, since_progress: Option<f64>, no_progress_s: f64) -> WorldWait {
+    if cancelled {
+        WorldWait::Cancelled
+    } else if elapsed <= limit {
+        WorldWait::Wait
+    } else if since_progress.is_some_and(|s| s < no_progress_s) {
+        WorldWait::Extended
+    } else {
+        WorldWait::Fail
+    }
+}
+
+/// Files (count) and the newest modification time under `dir`, folders listed `depth` deep. One
+/// listing per folder (larp: about 260 folders, 70k files: well under a second every 20 s).
+fn cache_signature(dir: &Path, depth: usize) -> (u64, Option<std::time::SystemTime>) {
+    let (mut files, mut newest) = (0u64, None::<std::time::SystemTime>);
+    let mut stack = vec![(dir.to_path_buf(), 0usize)];
+    while let Some((d, level)) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        if let Ok(m) = std::fs::metadata(&d).and_then(|m| m.modified()) {
+            newest = newest.max(Some(m));
+        }
+        for e in rd.flatten() {
+            let Ok(ft) = e.file_type() else { continue };
+            if ft.is_dir() {
+                if level + 1 < depth {
+                    stack.push((e.path(), level + 1));
+                }
+            } else {
+                files += 1;
+                // a file changed in place (a list appended to) near the top; deeper files are new
+                // files, seen by the count and their folder's time
+                if level < 2 {
+                    if let Ok(m) = e.metadata().and_then(|m| m.modified()) {
+                        newest = newest.max(Some(m));
+                    }
+                }
+            }
+        }
+    }
+    (files, newest)
+}
+
+/// Progress of the port in its shader cache while Bench waits for the world (1.0.25).
+pub(crate) struct CacheProgress {
+    dir: PathBuf,
+    every: Duration,
+    next: Instant,
+    sig: (u64, Option<std::time::SystemTime>),
+    first_files: u64,
+    last_change: Option<Instant>,
+}
+
+impl CacheProgress {
+    pub(crate) fn new(dir: &Path, every: Duration) -> CacheProgress {
+        let sig = cache_signature(dir, CACHE_PROGRESS_DEPTH);
+        CacheProgress { dir: dir.to_path_buf(), every, next: Instant::now() + every, first_files: sig.0, sig, last_change: None }
+    }
+    /// Look again when due; true when the cache changed since the last look.
+    pub(crate) fn poll(&mut self) -> bool {
+        if Instant::now() < self.next {
+            return false;
+        }
+        self.next = Instant::now() + self.every;
+        let sig = cache_signature(&self.dir, CACHE_PROGRESS_DEPTH);
+        let changed = sig != self.sig;
+        self.sig = sig;
+        if changed {
+            self.last_change = Some(Instant::now());
+        }
+        changed
+    }
+    /// Seconds since the cache last changed in this wait (None: not yet).
+    pub(crate) fn since_progress(&self) -> Option<f64> {
+        self.last_change.map(|t| t.elapsed().as_secs_f64())
+    }
+    pub(crate) fn files(&self) -> u64 {
+        self.sig.0
+    }
+    /// Files added since the wait began (none removed is assumed; never below 0).
+    pub(crate) fn new_files(&self) -> u64 {
+        self.sig.0.saturating_sub(self.first_files)
+    }
+}
+
+/// The failure when the world wait gives up (1.0.25 words: no progress, with its last time).
+fn world_not_reached(limit: f64, elapsed: f64, p: &CacheProgress) -> String {
+    match p.since_progress() {
+        Some(s) => format!("the world was not reached: no progress for {:.0} s (the shader cache last changed {:.0} s into the wait, {} files in it); \
+                            the wait's limit is {limit:.0} s", s, (elapsed - s).max(0.0), p.files()),
+        None => format!("the world was not reached within {limit:.0} s (no progress: the shader cache did not change during the wait, {} files in it)", p.files()),
+    }
+}
+
 /// The run's waits when the scenario's `[timeouts]` does not set them (seconds).
 fn timeout_defaults() -> Value {
     json!({"window_s": 240.0, "world_entry_s": 600.0, "ready_s": 360.0, "close_graceful_s": 90.0, "play_log_s": 30.0,
@@ -170,28 +289,20 @@ fn press_a_warning(profile: &layers::Profile, scenario: &Value) -> Option<Value>
     }
     if !profile.has("key_file_input") {
         // larp: no key file, but its own timed pad script (written by Bench before the launch)
-        // presses; said as that, not as "press A yourself" beside "the port presses A itself"
-        if let Some(how) = self_title_press(profile) {
-            return Some(json!({"code": PORT_PRESSES_A, "text": port_presses_a_text(&how)}));
+        // presses: nobody has to press anything, so no warning at all (owner, 2026-12-06: "remove
+        // the warning "the port presses A on the title screnn itself" from future builds")
+        if self_title_press(profile).is_some() {
+            return None;
         }
         return Some(json!({"code": PRESS_A_YOURSELF, "text": press_a_text("this port takes no key file")}));
     }
     keys_taken_marker(profile).map(|_| json!({"code": KEY_FILE_UNCONFIRMED, "text": key_file_unconfirmed_text()}))
 }
 
-/// A port with no key file whose own automation presses A on the title screen (`[launch]
-/// self_title_press`, larp's timed pad script): said before Run and shown while the title screen is
-/// waited for, in place of [`PRESS_A_YOURSELF`].
-pub const PORT_PRESSES_A: &str = "PORT_PRESSES_A";
-
-/// How the port presses A itself (`[launch] self_title_press`), when it does.
+/// How the port presses A itself (`[launch] self_title_press`, larp's timed pad script), when it
+/// does: no title-press warning for such a port, before Run or in the run (1.0.25)
 fn self_title_press(profile: &layers::Profile) -> Option<String> {
     profile.data.pointer("/launch/self_title_press").map(vstr).filter(|s| !s.is_empty())
-}
-
-pub(crate) fn port_presses_a_text(how: &str) -> String {
-    let how = how.split(':').next().unwrap_or(how).trim();
-    format!("The port presses A on the title screen itself ({how}; unverified in game): if the game stays on the title screen, press A yourself")
 }
 
 /// How long presses wait for the port's play log to show the key file taken, from the first press
@@ -517,6 +628,46 @@ pub(crate) fn nv_heap_check(profile: &layers::Profile, exe_path: &str, nvidia: b
     (Some(json!({"code": NV_SHADER_HEAP_DEFAULT, "text": text, "mb": mb, "min_mb": min_mb, "source": source})), Some(event))
 }
 
+/// 1.0.25: a port build known to stall with some NVIDIA drivers (`[launch.nv_driver_stall]`; larp
+/// before 2026-12-06 with 616 to 620: one shader never finishes compiling). A warning before Run
+/// when the executable lacks the fixed builds' string (`lacks_exe_string`; unreadable: no warning)
+/// and an NVIDIA driver (`drivers`: the registry's DriverVersion of each NVIDIA card) lies in
+/// `driver_from..=driver_to`. Never a refusal.
+pub const NV_DRIVER_STALL: &str = "NV_DRIVER_STALL";
+pub(crate) fn nv_driver_stall_check(profile: &layers::Profile, drivers: &[String], has_string: &dyn Fn(&str) -> Option<bool>) -> Option<Value> {
+    let t = profile.data.pointer("/launch/nv_driver_stall")?;
+    let hundredths = |s: &str| -> Option<u32> {
+        let (a, b) = s.trim().split_once('.')?;
+        Some(a.parse::<u32>().ok()? * 100 + b.parse::<u32>().ok()?)
+    };
+    let from = hundredths(t.get("driver_from")?.as_str()?)?;
+    let to = hundredths(t.get("driver_to")?.as_str()?)?;
+    let hit = drivers.iter().filter_map(|d| nvidia_driver_version(d)).find(|v| (from..=to).contains(v))?;
+    if let Some(s) = t.get("lacks_exe_string").and_then(|v| v.as_str()) {
+        if has_string(s) != Some(false) {
+            return None;
+        }
+    }
+    let text = t.get("text").and_then(|v| v.as_str())?;
+    let driver = format!("{}.{:02}", hit / 100, hit % 100);
+    Some(json!({"code": NV_DRIVER_STALL, "text": format!("{} This PC has NVIDIA driver {driver}; the run goes ahead.", end_sentence(text)),
+                "driver": driver}))
+}
+
+/// NVIDIA's own driver number in hundredths from Windows' DriverVersion ("32.0.16.1664" -> 61664,
+/// i.e. 616.64: the last five digits of the last two fields).
+pub(crate) fn nvidia_driver_version(reg: &str) -> Option<u32> {
+    let parts: Vec<&str> = reg.trim().split('.').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let tail = format!("{}{:0>4}", parts[parts.len() - 2], parts[parts.len() - 1]);
+    if tail.len() < 5 {
+        return None;
+    }
+    tail[tail.len() - 5..].parse().ok()
+}
+
 /// A run measured on shaders that are not warm (Run anyway), known before the launch. None when
 /// the cache is warm, when the run warms it (Warm shaders and run, Warm up shaders), or when Run
 /// first copies the shaders from the owner's play cache (`play_copy`: the copy decides).
@@ -681,6 +832,12 @@ pub(crate) fn plan_run(svc: &RealService, layer: &Path, game: &Path, need_game: 
     let (heap_warning, heap_event) = nv_heap_check(&profile, &exe_path, nvidia, &bench_win::nvdrs::shader_heap);
     warnings.extend(heap_warning);
     start_events.extend(heap_event);
+    // 1.0.25: a port build known to stall with this NVIDIA driver (read only; larp before 2026-12-06)
+    if nvidia && profile.data.pointer("/launch/nv_driver_stall").is_some() {
+        let drivers: Vec<String> = bench_win::sysinfo::gpus().into_iter().filter(|g| g.model.to_ascii_lowercase().contains("nvidia"))
+            .filter_map(|g| g.driver_version).collect();
+        warnings.extend(nv_driver_stall_check(&profile, &drivers, &|s| bench_win::shadercache::exe_contains(&layer_exe, s)));
+    }
     Ok(RunPlan { det, profile, layer_exe, game_exe, preset, resolved, pw_plan, camera_map, warnings, blocker, blocker_code, start_events })
 }
 
@@ -1494,23 +1651,31 @@ fn execute(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc
 /// and watchdog. A second crash ends the run as a crash does, and its failure names both.
 fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Arc<Delivery>, folder: &str, warmup_pass: bool,
                      warmup_before: Option<bool>, warm_prev: Option<Value>) -> Outcome {
-    let first = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev.clone(), None);
-    let Some(end) = first.attempt_end.clone() else { return first };
-    let facts = bench_core::relaunch::Facts {
-        // a Stop pressed while the first start was ending wins over its crash
-        ending: if ctl.cancel.load(Ordering::SeqCst) { bench_core::relaunch::Ending::Cancelled } else { end.ending },
-        world_reached: end.world_reached, attempt: 1, enabled: bench_core::relaunch::enabled(&ctx.cfg), watchdog_fired: false,
+    let mut first = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev.clone(), None);
+    // 1.0.25: the first start's early-end report, held for a second start that then did not happen
+    // (a Stop while the first start's files were moved writes none: the user asked for nothing more)
+    let report_due = |mut o: Outcome| -> Outcome {
+        if let (Some(failure), Some(ev)) = (o.early_report_due.take(), o.ev.clone()) {
+            if !ctl.cancel.load(Ordering::SeqCst) {
+                let reason = o.reason.clone().unwrap_or_else(|| "the path did not start".into());
+                let dir = o.run_dir.clone();
+                early_report(ctx, &dir, &mut o, &ev, &reason, failure, warmup_pass);
+            }
+        }
+        o
     };
-    let Some(ev) = first.ev.clone() else { return first };
+    let Some(end) = first.attempt_end.clone() else { return report_due(first) };
+    let facts = relaunch_facts(ctx, ctl, &end);
+    let Some(ev) = first.ev.clone() else { return report_due(first) };
     if let Err(why) = bench_core::relaunch::decide(&facts) {
         // only a crash says why it was not followed by another start (anything else is as before)
         if end.ending == bench_core::relaunch::Ending::Crashed {
             ev.ev(json!({"event": "relaunch-skipped", "why": why}));
         }
-        return first;
+        return report_due(first);
     }
     if ctl.helper_failure.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-        return first;
+        return report_due(first);
     }
     // the first start's files into attempt-1, under its log's lock (a late record of the first start
     // goes there too, never into the second start's files); all or nothing
@@ -1520,7 +1685,7 @@ fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, deli
         Ok(m) => m,
         Err(why) => {
             ev.ev(json!({"event": "relaunch-skipped", "why": format!("the first start's files could not be moved aside, so they are kept as they are: {why}")}));
-            return first;
+            return report_due(first);
         }
     };
     // a Stop during the move ends the run for good: the first start's files go back where they were
@@ -1528,15 +1693,18 @@ fn run_with_relaunch(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, deli
         let _ = ev.moving_to(&dir, || move_back(&dir, &to, &moved));
         return first;
     }
+    // the second start goes ahead: the first start writes no report (its files are kept as they are)
+    first.early_report_due = None;
     let first_events: Vec<Value> = std::fs::read_to_string(to.join("events.jsonl")).unwrap_or_default().lines()
         .filter_map(|l| serde_json::from_str(l).ok()).collect();
     let info = Relaunch { run_dir: dir, first: end, first_events, moved };
     let mut second = run_once(ctx, ctl, sink, delivery, folder, warmup_pass, warmup_before, warm_prev, Some(&info));
     // the second start crashed as well: the run ends as a crash does, naming both
     if second.attempt_end.as_ref().is_some_and(|e| e.ending == bench_core::relaunch::Ending::Crashed) {
+        // (its early-end report already names both: run_once adds the sentence there)
         let also = info.first.crash.also_first();
-        second.reason = second.reason.map(|r| format!("{r} {also}"));
-        second.failure = second.failure.map(|r| format!("{r} {also}"));
+        second.reason = second.reason.map(|r| if r.contains(&also) { r } else { format!("{r} {also}") });
+        second.failure = second.failure.map(|r| if r.contains(&also) { r } else { format!("{r} {also}") });
     }
     second
 }
@@ -1608,6 +1776,8 @@ fn finalize_folder(ctx: &Ctx, o: &Outcome) -> Option<RunFiles> {
         keep_raw: ctx.keep_raw, stills_mosaic: ctx.stills_mosaic, video: ctx.video, run_ok: o.ok,
         failure: o.reason.clone().or_else(|| o.failure.clone()), tool: format!("GTAVI-Bench {}", crate::real::VERSION),
         report_problems: !o.report_problems.is_empty(),
+        layer: Some(json!({"name": ctx.profile.title, "profile": {"id": ctx.profile.id},
+                           "identity": if ctx.layer_identity.is_object() { ctx.layer_identity.clone() } else { Value::Null }})),
     });
     Some(fin.to_dto())
 }
@@ -1624,10 +1794,6 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
     } else if closed_for_memory {
         format!("The test failed: Windows ran out of memory (the commit limit was reached), so the tool closed the game to keep running ({}).",
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
-    } else if let Some(r) = o.reason.as_deref().filter(|r| r.starts_with(bench_win::commitguard::MESSAGE_START)) {
-        // 1.0.22: the commit guard's stop is said as it is, with what was measured before it (a
-        // warning, never a verdict: the shots measured keep their numbers)
-        format!("{r} {} of {} shots measured.", o.shots_valid, o.shots_total)
     } else if o.ok {
         // 1.0.19: measured, never "valid" (a shot counts as measured when it has frame times)
         format!("Done: {} of {} shots measured.{}", o.shots_valid, o.shots_total, report_problems_note(&o.report_problems))
@@ -1843,6 +2009,11 @@ struct Outcome {
     /// 1.0.24: how the port's process ended when it ended by itself during the run's waits and
     /// steps (not by the run's own close): what decides one more start
     attempt_end: Option<AttemptEnd>,
+    /// 1.0.25: a first start that crashed before the game world and will be started once more
+    /// writes no early-end report of its own (its files go into attempt-1 as 1.0.24 keeps them);
+    /// should the second start not happen after all, [`run_with_relaunch`] writes it from this
+    /// (the failure handed to the report)
+    early_report_due: Option<Option<String>>,
 }
 
 /// 1.0.24: a start of the port that ended by itself ([`bench_core::relaunch`]).
@@ -2210,6 +2381,9 @@ impl ExtTools {
             if let Some(r) = self.etw_info.get("rights") {
                 info["rights"] = r.clone();
             }
+            if let Some(s) = self.etw_info.get("session") {
+                info["session"] = s.clone();
+            }
             self.etw_info = info;
             if trace.is_null() {
                 trace = t;
@@ -2268,10 +2442,11 @@ fn native_presents(coll: &Value, presentmon_running: bool, pid: u32) -> (Option<
         return (None, json!({"status": "no_rights", "reason": format!("{why}; {ETW_HOW_TO}"), "rights": rights_v}));
     }
     match etw::PresentCapture::start(pid) {
-        Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v})),
+        // 1.0.25: the ETW session's name (one per Bench process since 1.0.23) goes into run.json
+        Ok(c) => (Some(c), json!({"status": "running", "source": "etw-native", "rights": rights_v, "session": etw::session_name()})),
         Err(e) => {
             let reason = if e.status() == "no_rights" { format!("{}; {ETW_HOW_TO}", e.reason()) } else { e.reason().to_string() };
-            (None, json!({"status": e.status(), "reason": reason, "rights": rights_v}))
+            (None, json!({"status": e.status(), "reason": reason, "rights": rights_v, "session": etw::session_name()}))
         }
     }
 }
@@ -3362,7 +3537,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     for w in &ctx.start_warnings {
         let code = w["code"].as_str().unwrap_or("");
         // KEY_FILE_UNCONFIRMED is settled in the run by the port's play log (KEY_FILE_NOT_TAKEN)
-        if code == PRESS_A_YOURSELF || code == KEY_FILE_UNCONFIRMED || code == PORT_PRESSES_A {
+        if code == PRESS_A_YOURSELF || code == KEY_FILE_UNCONFIRMED {
             continue;
         }
         pr.warnings.push(vstr(&w["text"]));
@@ -3377,7 +3552,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     if let Some(r) = relaunch {
         let text = r.first.crash.warning();
         ev.ev(json!({"event": "warning", "code": bench_core::relaunch::FLAG, "text": text, "exception": r.first.crash.exception,
-                     "at": r.first.crash.at, "after_window_s": r.first.crash.after_window_s, "cache_was_empty": r.first.crash.cache_was_empty,
+                     "at": r.first.crash.at, "after_window_s": r.first.crash.after_window_s, "fault_from_log": r.first.crash.fault_from_log, "cache_was_empty": r.first.crash.cache_was_empty,
                      "first_start_log": r.first.crash.log}));
         pr.warnings.push(text);
     }
@@ -3412,6 +3587,25 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     let svc_state = crate::real::cache_state_for(prof, Some(&ctx.layer_exe), &json!(ctx.settings), &ctx.cache_dir, &ctx.home,
         Some(&ctx.game_exe), &crate::real::cache_label(&ctx.cache_dir),
         defs::shot_set_of(&ctx.path.data).map(|_| defs::shot_set_id(&ctx.path.data)).as_deref());
+    // 1.0.25: the run's cache state is the one at the start of the RUN: after a relaunch, what the
+    // first start found (its run.json in attempt-1), not what it left (HITMAN-V7, 2026-12-06: an
+    // empty cache read "partial" in the report); this start's own state is added as a note and still
+    // decides this start's launch (svc_state)
+    let run_cache_state = relaunch.and_then(|r| std::fs::read_to_string(r.run_dir.join(bench_core::relaunch::ATTEMPT_DIR).join("run.json")).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok()).map(|m| m["shader_cache"].clone()).filter(|s| s["state"].is_string())
+        .map(|mut first| {
+            let note = format!("the first start of this run found the cache {}; the second start (after the first start's crash) found it {}, as the first start left it",
+                               first["state"].as_str().unwrap_or("?"), svc_state["state"].as_str().unwrap_or("?"));
+            if !first["evidence"].is_object() {
+                first["evidence"] = json!({});
+            }
+            match first["evidence"]["notes"].as_array_mut() {
+                Some(n) => n.push(json!(note)),
+                None => first["evidence"]["notes"] = json!([note]),
+            }
+            first
+        })
+        .unwrap_or_else(|| svc_state.clone());
     ev.ev(json!({"event": "prepare", "run_folder": run_dir.file_name().map(|n| n.to_string_lossy().into_owned()), "profile": prof.id,
                  "scenario": ctx.scenario.id, "warmup_pass": warmup_pass, "shader_cache": svc_state["state"], "harness": crate::real::VERSION}));
     ev.ev(ctx.cache_folders.clone());
@@ -3798,23 +3992,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                  "env": lp.env.iter().map(|(k, v)| (k.clone(), json!(rel.apply(v)))).collect::<serde_json::Map<_, _>>(),
                  "settings_file": settings_entries, "cwd": spec.cwd.as_ref().map(|c| rel.apply(&c.to_string_lossy())),
                  "scrubbed_env_prefixes": extras.scrub_env, "priority": "below-normal", "preload_cap": ctx.preload_cap.record()}));
-    // 1.0.22: the commit guard. When the PC's free system commit stays under the floor, the port's
-    // Job is ended before Windows runs out (larp run of 2026-12-06: 26 -> 61 GB of private commit in
-    // three minutes, 0.2 GB left); the run says why. Nothing before Run refuses a run for it.
-    let mut commit_guard = match bench_win::commitguard::floor_from_config(&ctx.cfg) {
-        None => {
-            ev.ev(json!({"event": "commit-guard", "on": false, "why": "[memory] commit_floor_mib = 0"}));
-            None
-        }
-        Some(floor) => {
-            let ev2 = ev.clone();
-            let g = bench_win::commitguard::JobRef::of(&proc).ok_or_else(|| "the port's Job could not be shared with the guard".to_string())
-                .and_then(|job| bench_win::commitguard::CommitGuard::start(floor, job, move |s| { ev2.ev(s.record()); }).map_err(|e| e.to_string()));
-            ev.ev(json!({"event": "commit-guard", "on": g.is_ok(), "floor_mib": floor >> 20, "error": g.as_ref().err(),
-                         "rule": "free system commit under the floor on two samples in a row (at most 1.5 s apart, the commit limit not grown): the port's Job is ended"}));
-            g.ok()
-        }
-    };
 
     let mute_stop = Arc::new(AtomicBool::new(false));
     let mute_state = Arc::new(Mutex::new((0usize, 0u64, None::<String>)));
@@ -4393,11 +4570,10 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         }
         if keys.is_none() && !boot.is_empty() && self_title_press(prof).is_some() {
             // the port presses A itself (larp: the timed pad script Bench wrote before the launch;
-            // Bench's memory press, when planned, goes first); the user is told only to press if
-            // the game stays on the title screen
+            // Bench's memory press, when planned, goes first); nothing is shown about it (no
+            // warning, no "press A yourself": nobody has to press anything, owner 2026-12-06)
             let how = self_title_press(prof).unwrap_or_default();
             ev.ev(json!({"event": "title-press-port", "how": how, "note": "the port's own automation presses A; Bench waits for the world"}));
-            *pr.press_note.borrow_mut() = Some(port_presses_a_text(&how));
         } else if keys.is_none() && !boot.is_empty() && mem_press.is_none() {
             // nothing can press A for this port: say so plainly until the world is reached
             let why = if keys_dropped {
@@ -4412,6 +4588,10 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         }
         if let (Some(k), false) = (&keys, boot.is_empty()) {
             let deadline = Instant::now() + Duration::from_secs_f64(f(&tmo, "world_entry_s"));
+            // 1.0.25: the title wait's limit is passed only when the port also stopped adding to its
+            // shader cache (as for the world wait below)
+            let (title_wait_began, mut title_progress) = (now(), CacheProgress::new(&ctx.cache_dir, CACHE_PROGRESS_EVERY));
+            let mut title_extended = false;
             // a port that never writes its per-frame log (dropped switch, crashed writer): the
             // title wait goes on from here after frame_log_grace_s, never a silent wait to the timeout
             let grace = nav["frame_log_grace_s"].as_f64().unwrap_or(60.0);
@@ -4639,8 +4819,21 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                     if cancelled() {
                         return Err("cancelled".into());
                     }
-                    if Instant::now() > deadline {
-                        return Err(format!("the world was not reached within {} s", f(&tmo, "world_entry_s")));
+                    title_progress.poll();
+                    let (limit, elapsed) = (f(&tmo, "world_entry_s"), now() - title_wait_began);
+                    match world_wait_verdict(false, elapsed, limit, title_progress.since_progress(), WORLD_NO_PROGRESS_S) {
+                        WorldWait::Fail => return Err(world_not_reached(limit, elapsed, &title_progress)),
+                        WorldWait::Extended if !title_extended => {
+                            title_extended = true;
+                            ev.ev(json!({"event": "world-wait-extended", "stage": "title", "limit_s": limit, "waited_s": (elapsed * 10.0).round() / 10.0,
+                                         "cache_files": title_progress.files(), "new_files": title_progress.new_files(), "no_progress_s": WORLD_NO_PROGRESS_S}));
+                            pr.warnings.push(format!("the port was still building shaders at its title screen after Bench's {limit:.0} s limit: Bench waited on \
+                                                      while its shader cache kept growing"));
+                        }
+                        _ => {}
+                    }
+                    if title_extended {
+                        wd.step("waiting at the title screen while the port builds shaders", run_cap_s);
                     }
                     let what = if w.nav.title.detected_t.is_some() { "On the title screen" } else { "Waiting for the title screen" };
                     let on_title = w.nav.title.detected_t.is_some();
@@ -4658,7 +4851,11 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         ready_info = json!({"criteria": crit.describe()});
         if detectable {
             ev.ev(json!({"event": "waiting", "note": format!("waiting for the world (create {START_NOW} in the run folder to start now)")}));
-            let deadline = Instant::now() + Duration::from_secs_f64(f(&tmo, "world_entry_s"));
+            // 1.0.25: past world_entry_s the wait goes on while the port adds to its shader cache;
+            // it fails only after the limit and WORLD_NO_PROGRESS_S without a change
+            let mut cache_progress = CacheProgress::new(&ctx.cache_dir, CACHE_PROGRESS_EVERY);
+            let mut extended_at: Option<f64> = None;
+            let mut wd_tick_world = Instant::now();
             // no draw count from the port's logs: the window title's, else a fixed wait, never a
             // silent wait to the timeout (bench_core::nav::WorldFallback)
             let wait_began = now();
@@ -4786,15 +4983,51 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                 if cancelled() {
                     return Err("cancelled".into());
                 }
-                if Instant::now() > deadline {
-                    return Err(format!("the world was not reached within {} s", f(&tmo, "world_entry_s")));
-                }
-                let left = (deadline - Instant::now()).as_secs_f64();
                 let limit = f(&tmo, "world_entry_s");
-                pr.send(RunPhase::Loading, &format!("Loading into the world{warm_label}"), Some("title screen, intro and loading".into()), None, None, None, Some(left),
-                    st::Status { stage: st::Stage::WaitingWorld, wait_so_far_s: Some(limit - left), wait_limit_s: Some(limit), ..Default::default() });
+                let elapsed = now() - wait_began;
+                cache_progress.poll();
+                match world_wait_verdict(cancelled(), elapsed, limit, cache_progress.since_progress(), WORLD_NO_PROGRESS_S) {
+                    WorldWait::Cancelled => return Err("cancelled".into()),
+                    WorldWait::Fail => {
+                        if extended_at.is_some() {
+                            ev.ev(json!({"event": "world-wait-ended", "waited_s": (elapsed * 10.0).round() / 10.0, "cache_files": cache_progress.files(),
+                                         "no_progress_s": cache_progress.since_progress().map(|s| s.round())}));
+                        }
+                        return Err(world_not_reached(limit, elapsed, &cache_progress));
+                    }
+                    WorldWait::Extended => {
+                        if extended_at.is_none() {
+                            extended_at = Some(elapsed);
+                            ev.ev(json!({"event": "world-wait-extended", "limit_s": limit, "waited_s": (elapsed * 10.0).round() / 10.0,
+                                         "cache_files": cache_progress.files(), "new_files": cache_progress.new_files(), "no_progress_s": WORLD_NO_PROGRESS_S,
+                                         "note": "the wait's limit is passed but the port still adds to its shader cache: Bench keeps waiting while it does \
+                                                  (it gives up after this long with no change; Stop ends the run at once)"}));
+                        }
+                        // the whole-run watchdog's limit runs from the end of this wait (as after a preload)
+                        if wd_tick_world.elapsed() >= Duration::from_secs(5) {
+                            wd_tick_world = Instant::now();
+                            wd.step("waiting for the world while the port builds shaders", run_cap_s);
+                        }
+                        pr.send(RunPhase::Loading, &format!("Waiting for the world: the port is still building shaders{warm_label}"),
+                            Some(format!("{} new files in its shader cache, {:.0} min so far", cache_progress.new_files(), elapsed / 60.0)), None, None, None, None,
+                            st::Status { stage: st::Stage::WaitingWorld, wait_so_far_s: Some(elapsed), wait_limit_s: None, ..Default::default() });
+                    }
+                    WorldWait::Wait => {
+                        pr.send(RunPhase::Loading, &format!("Loading into the world{warm_label}"), Some("title screen, intro and loading".into()), None, None, None,
+                            Some((limit - elapsed).max(0.0)),
+                            st::Status { stage: st::Stage::WaitingWorld, wait_so_far_s: Some(elapsed), wait_limit_s: Some(limit), ..Default::default() });
+                    }
+                }
                 std::thread::sleep(Duration::from_millis(100));
             };
+            // 1.0.25: a wait that went past its limit while the port built shaders: a warning, never a verdict
+            if let Some(at) = extended_at {
+                let took = now() - wait_began;
+                ev.ev(json!({"event": "world-wait-ended", "waited_s": (took * 10.0).round() / 10.0, "extended_at_s": (at * 10.0).round() / 10.0,
+                             "cache_files": cache_progress.files(), "new_files": cache_progress.new_files()}));
+                pr.warnings.push(format!("the port took {:.0} min before its world, building shaders ({} new files in its shader cache): Bench waited \
+                                          past its {:.0} s limit while the files kept coming", took / 60.0, cache_progress.new_files(), f(&tmo, "world_entry_s")));
+            }
             match hit {
                 Some((t, true)) => {
                     world_t = Some(t);
@@ -5876,10 +6109,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     // 1.0.24: how the port ended when it ended by itself (decides one more start, bench_core::relaunch)
     let mut attempt_end: Option<AttemptEnd> = None;
     let body = body.map_err(|e| {
-        // 1.0.22: the commit guard ended the port (its record waits a moment for the port to be gone)
-        if let Some(s) = commit_guard.as_ref().and_then(|g| g.outcome(Duration::from_secs(15))) {
-            return s.message();
-        }
         // the process ended on its own: a crash (NTSTATUS exit code or an "unhandled exception" line) is said so
         if !e.contains("process exited") && !e.contains("(the process exited)") {
             return e;
@@ -5892,7 +6121,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         };
         let mut end = |crashed: bool, code: Option<u32>, crash: bench_core::relaunch::FirstCrash, record: &Value| {
             attempt_end = Some(AttemptEnd {
-                ending: bench_core::relaunch::classify(cancelled(), false, false, crashed, code),
+                ending: bench_core::relaunch::classify(cancelled(), false, crashed, code),
                 world_reached: world_t.is_some(),
                 crash: bench_core::relaunch::FirstCrash { cache_was_empty, log: first_log.clone(), ..crash },
                 record: record.clone(),
@@ -5911,9 +6140,23 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         let code = proc.exit_code();
         match bench_core::crash::detect_with_dump(code, &text, dump.as_deref()) {
             Some(c) => {
-                let msg = c.message(after, stage);
-                let rec = ev.ev(c.record(Some(&log_shown.to_string_lossy())));
-                end(true, code, bench_core::relaunch::FirstCrash { exception: c.exception.clone(), at: c.at.clone(), after_window_s: after,
+                // 1.0.25: when the port's log shows the fault, its time and line (the process may end
+                // long after, the game's own crash handler running); the exit time otherwise
+                let fault = bench_core::crash::first_fault(&text);
+                let msg = match &fault {
+                    Some(f) => format!("{}{}", c.message(None, stage), bench_core::crash::fault_sentence(f, window_opened_t.get(), after)),
+                    None => c.message(after, stage),
+                };
+                let mut rec = c.record(Some(&log_shown.to_string_lossy()));
+                if let Some(f) = &fault {
+                    rec["fault_line"] = json!(f.line);
+                    rec["fault_after_t"] = json!(f.after_t);
+                }
+                let rec = ev.ev(rec);
+                // the relaunch warning's time: the fault line's own time when the log has one (1.0.25)
+                let fault_after = fault.as_ref().and_then(|f| f.after_t).zip(window_opened_t.get()).map(|(t, w)| (t - w).max(0.0));
+                end(true, code, bench_core::relaunch::FirstCrash { exception: c.exception.clone(), at: c.at.clone(),
+                                                                   after_window_s: fault_after.or(after), fault_from_log: fault_after.is_some(),
                                                                    ..Default::default() }, &rec);
                 format!("{msg} Crash log: {}", log_shown.to_string_lossy())
             }
@@ -5929,9 +6172,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         failure = Some(e.clone());
         ev.ev(json!({"event": "failed", "reason": e}));
         pr.warnings.push(e);
-    } else if let Some(s) = commit_guard.as_ref().and_then(|g| g.outcome(Duration::from_secs(15))) {
-        // the guard ended the port after the measured part: the shots stand, the stop is a warning
-        pr.warnings.push(s.message());
     }
     if t0.is_none() && failure.as_deref().is_some_and(|f| f.starts_with(CAMERA_NOT_PINNED)) {
         // nothing was measured: this t0 only places the path for the report, in which every shot
@@ -6004,7 +6244,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             "overlay_status": {"status": overlay_status, "error": overlay_error},
             // the recorder (read by the VIDEO_MISSING and VIDEO_COST_HIGH flags)
             "video": video,
-            "save": save_info, "shader_cache": svc_state,
+            "save": save_info, "shader_cache": run_cache_state,
             "warmup_pass": warmup_pass,
             // "Warm shaders and run": the warm-up ran before the measured pass in this game process
             "warmup_before": if wtm { Some(wtm_warm_done.get()) } else { warmup_before },
@@ -6173,8 +6413,6 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     closing!("asking the game to close");
     // bounded inside: the close request, `close_graceful_s`, then the process is stopped
     let close = winproc::close_gracefully_with(&proc, Duration::from_secs_f64(f(&tmo, "close_graceful_s")), close_method);
-    // the commit guard watches until the port is closed (its record, if it fired, is in events.jsonl)
-    let guard_stopped = commit_guard.take().and_then(|g| g.finish()).is_some();
     // the overlay showed the final message until the game closed
     if let Some(o) = pr.overlay.take() {
         closing!("closing the overlay");
@@ -6390,13 +6628,36 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             ev.ev(json!({"event": "segment-columns", "skipped": format!("the run folder did not load: {e}")}));
         }
     }
-    // a port the commit guard ended before the path started still gets its report (1.0.23): the
-    // shots are "not measured", the reason and the memory up to the stop are in it
-    if t0.is_none() && !guard_stopped {
+    if t0.is_none() {
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }
-        out.reason = Some(failure.unwrap_or_else(|| "the path did not start".into()));
+        // 1.0.25: every run that ends early (a crash, the port closed, a timeout) gets its report as a
+        // guard-stopped one does: the port named, the reason first, the memory sampled, the shots
+        // "not measured"; a cancel by the user does not (it asked for nothing more)
+        let mut reason = failure.clone().unwrap_or_else(|| "the path did not start".into());
+        if cancelled() || reason == "cancelled" {
+            out.reason = Some(reason);
+            return out;
+        }
+        // the second start crashed as well: its report names both crashes (run_with_relaunch adds
+        // the same sentence to the run's message only when it is not there yet)
+        let mut failure = failure;
+        if let Some(r) = relaunch.filter(|_| out.attempt_end.as_ref().is_some_and(|e| e.ending == bench_core::relaunch::Ending::Crashed)) {
+            let also = r.first.crash.also_first();
+            reason = format!("{reason} {also}");
+            failure = failure.map(|f| format!("{f} {also}"));
+            out.failure = failure.clone();
+        }
+        out.reason = Some(reason.clone());
+        out.warm_summary = warm_sum.borrow().clone();
+        // a first start that will be started once more: its report waits for the run's final end
+        // (the first start's files go into attempt-1 as 1.0.24 keeps them)
+        if relaunch.is_none() && out.attempt_end.as_ref().is_some_and(|e| relaunch_allowed(ctx, ctl, e)) {
+            out.early_report_due = Some(failure);
+            return out;
+        }
+        early_report(ctx, &run_dir, &mut out, &ev, &reason, failure, warmup_pass);
         return out;
     }
     out.warm_summary = warm_sum.borrow().clone();
@@ -6405,6 +6666,45 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
         finish_portwatch(ctx, &run_dir, evidence, evidence_shot.as_deref(), evidence_error.as_deref(), &mut out);
     }
     out
+}
+
+/// The report of a run that ended early (1.0.25): the `run-ended-early` event (the reason first),
+/// then the report as for any run (bench_core::report: RUN_ENDED_EARLY, `run.ended_early`).
+fn early_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, ev: &EventLog, reason: &str, failure: Option<String>, warmup_pass: bool) {
+    ev.ev(json!({"event": "run-ended-early", "t": now(), "kind": early_end_kind(reason), "text": reason}));
+    write_report(ctx, run_dir, out, failure, warmup_pass);
+}
+
+/// Would this start's end be followed by one more start (1.0.24, [`bench_core::relaunch::decide`]),
+/// as far as it is known when the start ends (a failed move of its files is found only later).
+fn relaunch_allowed(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bool {
+    bench_core::relaunch::decide(&relaunch_facts(ctx, ctl, end)).is_ok()
+        && ctl.helper_failure.lock().unwrap_or_else(|e| e.into_inner()).is_none()
+}
+
+fn relaunch_facts(ctx: &Ctx, ctl: &Arc<RunCtl>, end: &AttemptEnd) -> bench_core::relaunch::Facts {
+    bench_core::relaunch::Facts {
+        // a Stop pressed while the first start was ending wins over its crash
+        ending: if ctl.cancel.load(Ordering::SeqCst) { bench_core::relaunch::Ending::Cancelled } else { end.ending },
+        world_reached: end.world_reached, attempt: 1, enabled: bench_core::relaunch::enabled(&ctx.cfg), watchdog_fired: false,
+    }
+}
+
+/// What ended a run early, from its reason's words (`run-ended-early` `kind`, 1.0.25): "crash"
+/// (bench_core::crash), "closed_from_outside", "ended", "timeout" or "failed".
+fn early_end_kind(reason: &str) -> &'static str {
+    let r = reason.to_ascii_lowercase();
+    if r.starts_with("the game crashed") {
+        "crash"
+    } else if r.contains("closed from outside") {
+        "closed_from_outside"
+    } else if r.starts_with("the port's process") {
+        "ended"
+    } else if r.starts_with("title_not_reached") || r.contains("timed out") || r.contains("timeout") {
+        "timeout"
+    } else {
+        "failed"
+    }
 }
 
 fn add_flag(out: &mut Outcome, code: &str) {
@@ -7109,15 +7409,12 @@ mod plan_tests {
         assert!(press_a_warning(&profile("victory-locked"), &json!({"navigation": {"boot_press": []}})).is_none());
     }
 
-    /// larp (no key file): its own timed pad script presses; the plan says so, never "press A
-    /// yourself" beside "the port presses A itself" (1.0.19's plan showed both)
+    /// larp (no key file): its own timed pad script presses, so no title-press warning at all:
+    /// neither "the port presses A itself" (owner, 2026-12-06: removed) nor "press A yourself"
     #[test]
-    fn a_port_that_presses_a_itself_is_not_told_to_press_a_yourself() {
-        let w = press_a_warning(&profile("larp"), &scenario()).expect("the port's own press, said before Run");
-        assert_eq!(w["code"], PORT_PRESSES_A);
-        let t = vstr(&w["text"]);
-        assert!(t.starts_with("The port presses A on the title screen itself (LARP_INPUT_SCRIPT timed pad script; unverified in game)"), "{t}");
-        assert!(t.ends_with("press A yourself"), "{t}");
+    fn a_port_that_presses_a_itself_gets_no_title_press_warning() {
+        assert!(self_title_press(&profile("larp")).is_some());
+        assert!(press_a_warning(&profile("larp"), &scenario()).is_none());
     }
 
     /// Bench's own memory press is planned only when the profile enables it and the camera map has
@@ -7253,7 +7550,7 @@ mod plan_tests {
             assert!(["SETTINGS_SKIPPED", "PORTWATCH_NOT_MATCHED", NV_SHADER_HEAP_DEFAULT].contains(&c));
         }
         // a run that cannot pin the camera is refused, never warned (owner, 2026-12-05)
-        for c in [CAMERA_NOT_PINNED, PRESS_A_YOURSELF, KEY_FILE_UNCONFIRMED, PORT_PRESSES_A, bench_win::mempress::MEMORY_PRESS_FAILED, "NO_FRAME_TIMES", "NO_FRAME_TIME_LOG", "CACHE_NOT_WARM", "PORTWATCH_CLOSEST", "PORTWATCH_AFTER_RUN", "GPU_VENDOR_OVERRIDE"] {
+        for c in [CAMERA_NOT_PINNED, PRESS_A_YOURSELF, KEY_FILE_UNCONFIRMED, bench_win::mempress::MEMORY_PRESS_FAILED, "NO_FRAME_TIMES", "NO_FRAME_TIME_LOG", "CACHE_NOT_WARM", "PORTWATCH_CLOSEST", "PORTWATCH_AFTER_RUN", "GPU_VENDOR_OVERRIDE"] {
             assert!(!REPORTED_WARNINGS.contains(&c), "{c}");
         }
     }
@@ -7314,6 +7611,37 @@ mod plan_tests {
         assert_eq!(nv_heap_check(&other, r"C:\Users\Alex\v\victory.exe", true, &read(None, HeapSource::Unset)), (None, None));
     }
 
+    #[test]
+    fn a_larp_build_without_the_616_fix_is_warned_on_nvidia_616_to_620_and_never_refused() {
+        assert_eq!(nvidia_driver_version("32.0.16.1664"), Some(61664));
+        assert_eq!(nvidia_driver_version("32.0.15.6614"), Some(56614));
+        assert_eq!(nvidia_driver_version("32.0.16.2099"), Some(62099));
+        assert_eq!(nvidia_driver_version("31.0.101.5186"), Some(15186));
+        assert_eq!(nvidia_driver_version("bad"), None);
+        let larp = profile("larp");
+        let d = |v: &str| vec![v.to_string()];
+        let old = |s: &str| { assert_eq!(s, "LARP_NVIDIA_SHADOW_REPLACE"); Some(false) };
+        // an old build (85b5b41, the 2026-12-05 release) on 616.64 (this PC): warned, with the driver
+        let w = nv_driver_stall_check(&larp, &d("32.0.16.1664"), &old).expect("warned");
+        assert_eq!(w["code"], NV_DRIVER_STALL);
+        let t = vstr(&w["text"]);
+        for part in ["This larp build can stall forever on its title screen with NVIDIA driver 616 to 620", "Update larp (fixed upstream on 2026-12-06, after v1.1.6)",
+                     "NVIDIA driver 616.64", "the run goes ahead"] {
+            assert!(t.contains(part), "{part}: {t}");
+        }
+        assert_eq!(nv_driver_stall_check(&larp, &d("32.0.16.2099"), &old).unwrap()["driver"], "620.99");
+        // a fixed build (459db13 and later), another driver, an unreadable exe, no NVIDIA driver: nothing
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.1664"), &|_| Some(true)).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.1664"), &|_| None).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.15.6614"), &old).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.2100"), &old).is_none());
+        assert!(nv_driver_stall_check(&larp, &[], &old).is_none());
+        // a profile without the table is never checked
+        assert!(nv_driver_stall_check(&profile("victory"), &d("32.0.16.1664"), &old).is_none());
+        // a warning, never a refusal: not one of the run's blocker codes
+        assert!(![CAMERA_NOT_PINNED, OWNER_DATA_NAMED].contains(&NV_DRIVER_STALL));
+    }
+
     /// larp has no key file: its own timed pad script presses A, and larp drops (does not queue)
     /// presses while it makes its pipelines (tens of thousands on a cold first start). The script
     /// must go on as long as Bench waits for the world: from the start, the window wait and then
@@ -7332,6 +7660,52 @@ mod plan_tests {
         // and no gap longer than 30 s after the first minute
         let times: Vec<f64> = text.lines().filter_map(|l| l.trim().strip_suffix("s press A")).filter_map(|n| n.parse().ok()).collect();
         assert!(times.windows(2).all(|w| w[1] > w[0] && (w[0] < 60.0 || w[1] - w[0] <= 30.0)), "{times:?}");
+        // 1.0.25: past its limit Bench waits on while larp makes pipelines: the script goes on for 4 h
+        assert!(last >= 4.0 * 3600.0, "{last}");
+    }
+
+    /// 1.0.25 (launch 25: larp made 71,464 pipelines on its title for 20 min and Bench closed it at
+    /// the 1200 s limit): the world wait goes on past its limit while the shader cache grows.
+    #[test]
+    fn the_world_wait_goes_on_while_the_port_builds_shaders_and_fails_only_without_progress() {
+        let v = |c, e, s| world_wait_verdict(c, e, 1200.0, s, WORLD_NO_PROGRESS_S);
+        // within the limit: wait, progress or not
+        assert_eq!(v(false, 600.0, None), WorldWait::Wait);
+        assert_eq!(v(false, 1200.0, Some(500.0)), WorldWait::Wait);
+        // past the limit with recent progress: keep waiting, with no upper bound of its own
+        assert_eq!(v(false, 1201.0, Some(5.0)), WorldWait::Extended);
+        assert_eq!(v(false, 6.0 * 3600.0, Some(WORLD_NO_PROGRESS_S - 1.0)), WorldWait::Extended);
+        // past the limit and no progress for WORLD_NO_PROGRESS_S (or never): the failure
+        assert_eq!(v(false, 1201.0, Some(WORLD_NO_PROGRESS_S)), WorldWait::Fail);
+        assert_eq!(v(false, 1201.0, None), WorldWait::Fail);
+        assert_eq!(v(false, 3.0 * 3600.0, Some(400.0)), WorldWait::Fail);
+        // Stop during the extended wait (or any time): at once
+        assert_eq!(v(true, 2.0 * 3600.0, Some(1.0)), WorldWait::Cancelled);
+        assert_eq!(v(true, 10.0, None), WorldWait::Cancelled);
+    }
+
+    #[test]
+    fn the_shader_caches_progress_is_seen_in_new_files_deep_in_its_folders() {
+        let tmp = tempfile::tempdir().unwrap();
+        let blobs = tmp.path().join("pipelines").join("blobs-windows-v1-x-y-plain").join("3f");
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::write(blobs.join("a.bin"), b"x").unwrap();
+        let mut p = CacheProgress::new(tmp.path(), Duration::ZERO);
+        assert_eq!((p.files(), p.new_files(), p.since_progress()), (1, 0, None));
+        assert!(!p.poll(), "nothing changed");
+        assert_eq!(p.since_progress(), None);
+        std::fs::write(blobs.join("b.bin"), b"y").unwrap();
+        assert!(p.poll(), "a new file three folders down is progress");
+        assert_eq!((p.files(), p.new_files()), (2, 1));
+        assert!(p.since_progress().is_some_and(|s| s < 5.0));
+        // the failure says how long without progress and when it last changed
+        let t = world_not_reached(1200.0, 1500.0, &p);
+        assert!(t.starts_with("the world was not reached: no progress for ") && t.contains("2 files"), "{t}");
+        let q = CacheProgress::new(tmp.path(), Duration::ZERO);
+        assert!(world_not_reached(1200.0, 1300.0, &q).contains("did not change during the wait"));
+        // a missing cache folder is no progress, never an error
+        let mut none = CacheProgress::new(&tmp.path().join("missing"), Duration::ZERO);
+        assert!(!none.poll() && none.files() == 0);
     }
 }
 

@@ -338,9 +338,11 @@ pub fn folder_release(exe_path: &str) -> (Option<String>, Option<String>) {
         // a folder named for a build, not a port ("build-85b5b41", "release-2"): its version may
         // count, its name does not (the larp run of 2026-12-06 was named "build"); the folders
         // above it go on
+        // 1.0.25: also when a tag follows ("build-85b5b41-no191" left "build-no191")
         let fname = fname.filter(|f| {
             let l = f.to_ascii_lowercase();
-            !GENERIC_FOLDERS.contains(&l.as_str()) && !QUALIFIERS.contains(&l.as_str())
+            let first = l.split(['-', '_', ' ', '.']).next().unwrap_or("");
+            !GENERIC_FOLDERS.contains(&l.as_str()) && !QUALIFIERS.contains(&l.as_str()) && !GENERIC_FOLDERS.contains(&first)
         });
         if ver.is_none() && fver.is_some() {
             ver = fver;
@@ -728,6 +730,10 @@ mod tests {
         assert_eq!(id["name"], "larp");
         assert_eq!(run_slug(&id, Some(p)).as_deref(), Some("larp"));
         assert_eq!(folder_release(r"D:\release-2\port.exe"), (None, Some("2".into())), "the build folder's version still counts");
+        // 1.0.25: with a tag after the commit (launch 26's report was "GTAVI-Bench build-85b5b41-no191.html")
+        let p = r"C:\Users\Alex\AppData\Local\owner-layers\larp\build-85b5b41-no191\bin\larp.exe";
+        assert_eq!(folder_release(p).0.as_deref(), Some("larp"));
+        assert_eq!(identify(&Inputs { exe_path: p.into(), ..Default::default() })["name"], "larp");
     }
 
     #[test]

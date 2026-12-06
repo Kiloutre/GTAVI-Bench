@@ -81,7 +81,7 @@ fn run(d: &Path, gpus: Vec<(String, Option<u64>)>, preset: &str, custom: Option<
 /// truth, owner 2026-12-05: "why didn't it tell me before the run"): the run screen starts with them
 /// (the press-A note waits for the title screen).
 fn planned_as_run(r: &Done) {
-    let planned: Vec<&str> = r.planned.iter().filter(|w| w.code != "PRESS_A_YOURSELF" && w.code != "KEY_FILE_UNCONFIRMED" && w.code != "PORT_PRESSES_A").map(|w| w.text.as_str()).collect();
+    let planned: Vec<&str> = r.planned.iter().filter(|w| w.code != "PRESS_A_YOURSELF" && w.code != "KEY_FILE_UNCONFIRMED").map(|w| w.text.as_str()).collect();
     assert!(!planned.is_empty(), "nothing planned: {:?}", r.planned);
     let warned: Vec<&str> = r.warned.iter().map(String::as_str).collect();
     assert_eq!(&warned[..planned.len().min(warned.len())], &planned[..], "the launcher's warnings are the run's first ones");

@@ -994,9 +994,9 @@ pub fn support(d: &Detection, host: &Host, folder_display: &str, exe_sha256: Opt
             amber.push(NO_PRESENT_CAPTURE.into());
         }
         if !p.has("key_file_input") {
-            if p.data.pointer("/launch/self_title_press").map(truthy).unwrap_or(false) {
-                amber.push("no key file: the port presses A on the title screen itself (its own automation, unverified in game)".into());
-            } else {
+            // a port whose own automation presses A (`[launch] self_title_press`) needs nobody to
+            // press: no reason at all (owner, 2026-12-06: that warning removed)
+            if !p.data.pointer("/launch/self_title_press").map(truthy).unwrap_or(false) {
                 amber.push("no key file: press A on the title screen yourself".into());
             }
         } else if p.data.pointer("/launch/keys_taken_log").map(truthy).unwrap_or(false) {
@@ -1151,8 +1151,10 @@ mod release_tests {
         assert_eq!((d.profile.id.as_str(), d.profile.status.as_str()), ("larp", "unverified"));
         assert!(d.profile.launchable() && !d.profile.has("key_file_input") && d.profile.has("camera_pin"));
         let sup = support(&d, &host(), "C:/Users/Alex/larp/bin", None);
+        // partial for its unverified profile only: its own pad script presses A, which is no reason
+        // (owner, 2026-12-06: the "presses A itself" warning removed), and nobody is told to press A
         assert_eq!(sup.level, "partial", "{:?}", sup.reasons);
-        assert!(sup.reasons.iter().any(|r| r.contains("presses A on the title screen itself")), "{:?}", sup.reasons);
+        assert_eq!(sup.reasons, vec!["unverified profile: never validated by this tool".to_string()], "{:?}", sup.reasons);
         let ex = crate::layers::launch_extras(&d.profile, &crate::layers::LaunchPaths { layer_exe: "C:/Users/Alex/larp/bin/larp.exe",
             game_exe: "G/game.exe", run_dir: "R", cache_dir: "C", save_dir: Some("S"), home_dir: Some("H") });
         let (path, text) = &ex.write_files[0];

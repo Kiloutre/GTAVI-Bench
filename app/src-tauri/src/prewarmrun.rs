@@ -183,6 +183,17 @@ pub(crate) fn skip_port_preload(profile: &layers::Profile, home: &Path, layer_ex
     })
 }
 
+/// Why no other GTAVI-Bench cache is copied when `[prewarm] seed = false`.
+pub(crate) const SEED_OFF: &str = "[prewarm] seed = false in config.toml: no copy from another GTAVI-Bench cache";
+
+/// `[prewarm] seed` (1.0.25; default true; a value that is not a boolean keeps the default): may a
+/// cache that is not warm be seeded from another GTAVI-Bench cache of the same profile (its sibling
+/// caches, the home's cache registry, `[prewarm] seed_from`). Not the user's own play cache
+/// (`[prewarm] play_seed`).
+pub(crate) fn seed_enabled(cfg: &Value) -> bool {
+    cfg.pointer("/prewarm/seed").and_then(Value::as_bool).unwrap_or(true)
+}
+
 /// The plan, or None when the profile has no `[prewarm]` table or `[prewarm] enabled = false`.
 /// `full_preload`: the retired opt-in, ignored ([`full_preload_retired_line`]).
 #[allow(clippy::too_many_arguments)]
@@ -222,13 +233,19 @@ pub(crate) fn plan(cfg: &Value, tool_home: &Path, profile: &layers::Profile, lay
     let mut seed = None;
     let mut skip_warmup_why = None;
     if cold && spec.seed && preloads {
+        // `[prewarm] seed = false` (1.0.25; default true): no copy from another GTAVI-Bench cache
+        // (sibling caches, the home's cache registry, `seed_from`); the user's own play cache
+        // (`play_seed`) is another key and keeps its meaning
+        let bench_seed = seed_enabled(cfg);
         let mut dirs: Vec<PathBuf> = vec![];
-        stamped_under(croot, &mut dirs);
-        for d in registry_dirs(&registry) {
-            stamped_under(&d, &mut dirs);
-        }
-        for d in cfg_dirs(&pc["seed_from"]) {
-            stamped_under(&d, &mut dirs);
+        if bench_seed {
+            stamped_under(croot, &mut dirs);
+            for d in registry_dirs(&registry) {
+                stamped_under(&d, &mut dirs);
+            }
+            for d in cfg_dirs(&pc["seed_from"]) {
+                stamped_under(&d, &mut dirs);
+            }
         }
         let mut seen = std::collections::HashSet::new();
         dirs.retain(|d| seen.insert(d.to_string_lossy().to_lowercase()));
@@ -239,7 +256,11 @@ pub(crate) fn plan(cfg: &Value, tool_home: &Path, profile: &layers::Profile, lay
             has_book: cache_dir.join(prewarm::PIPELINES).join(prewarm::BOOK).is_file(),
             owner_roots: owner_roots(profile),
         };
-        let (chosen, mut choice) = prewarm::choose_seed(&target, &cands);
+        let (chosen, mut choice) = if bench_seed {
+            prewarm::choose_seed(&target, &cands)
+        } else {
+            (None, json!({"chosen": null, "why": SEED_OFF}))
+        };
         if let Some(i) = chosen {
             let c = &cands[i];
             let tr = if kind_victory { translator_of(profile, exe_tokens.as_deref(), c.translator.as_deref(), c.stamp.as_ref()) } else { "unknown" };
@@ -321,7 +342,8 @@ impl SeedPreview {
         } else {
             String::new()
         };
-        format!("seed (Warm shaders and run only; Run anyway copies nothing): before the game, copies about {} files ({}) from {} (another GTAVI-Bench cache of this profile{}) into this cache{then}",
+        format!("seed (Warm shaders and run only; Run anyway copies nothing): before the game, copies about {} files ({}) from {} (another GTAVI-Bench cache of this profile{}) into this cache{then} \
+                 ([prewarm] seed = false in config.toml turns this copy off)",
                 thousands(self.files), size_words(self.bytes), self.from,
                 self.written_utc.as_deref().map(|w| format!(", written {w}")).unwrap_or_default())
     }
@@ -1205,7 +1227,8 @@ mod seed_preview_tests {
                                brings_book: true, used_lines: 0, written_utc: Some("2026-12-04T16:39:48.586Z".into()) };
         assert_eq!(sp.line(&base), "seed (Warm shaders and run only; Run anyway copies nothing): before the game, copies about 25,774 files (1.25 GB) \
             from C:\\Users\\Alex\\Documents\\GTAVI-Bench\\cache\\standard-hitman-v7 (another GTAVI-Bench cache of this profile, written 2026-12-04T16:39:48.586Z) \
-            into this cache; it brings a pipeline book, so `warm --used` then runs before the game");
+            into this cache; it brings a pipeline book, so `warm --used` then runs before the game \
+            ([prewarm] seed = false in config.toml turns this copy off)");
         let now = prewarm::CacheFacts::default();
         let after = sp.facts_after(&now);
         assert!(after.book);
@@ -1215,6 +1238,35 @@ mod seed_preview_tests {
         assert_eq!((offer.files, offer.then.as_deref()), (25774, Some("`warm --used`")));
         assert_eq!((thousands(7), thousands(1234), thousands(1_234_567)), ("7".into(), "1,234".into(), "1,234,567".into()));
         assert_eq!((size_words(3_000_000), size_words(10)), ("3 MB".to_string(), "1 MB".to_string()));
+    }
+
+    /// `[prewarm] seed = false` (1.0.25): a cold cache is not seeded from another GTAVI-Bench cache of
+    /// its profile (here a sibling with a pipeline book, which the default takes); a value that is not
+    /// a boolean keeps the default
+    #[test]
+    fn seed_false_turns_off_the_copy_from_another_bench_cache() {
+        assert!(seed_enabled(&json!({})) && seed_enabled(&json!({"prewarm": {"seed": "no"}})) && seed_enabled(&json!({"prewarm": {"seed": true}})));
+        assert!(!seed_enabled(&json!({"prewarm": {"seed": false}})));
+        let src = bench_core::defs::Source::embedded();
+        let prof = layers::load_profiles(&src).unwrap().get("hitman-v7").cloned().expect("hitman-v7");
+        let spec = prewarm::Spec::from_profile(&prof.data).expect("hitman-v7 has a [prewarm] table");
+        let d = tempfile::tempdir().unwrap();
+        let croot = d.path().join("cache");
+        let (cache, other) = (croot.join("standard-hitman-v7"), croot.join("short-hitman-v7"));
+        std::fs::create_dir_all(other.join(prewarm::PIPELINES)).unwrap();
+        std::fs::create_dir_all(&cache).unwrap();
+        std::fs::write(other.join(prewarm::PIPELINES).join(prewarm::BOOK), [1u8; 64]).unwrap();
+        bench_win::shadercache::write_stamp(&other, &bench_core::shadercache::stamp("", &json!({}), "hitman-v7", "2026-12-06T00:00:00Z")).unwrap();
+        let (exe, game, home) = (d.path().join("victory.exe"), d.path().join("game.exe"), d.path().join("home"));
+        std::fs::write(&exe, spec.requires_exe_string.clone().unwrap_or_else(|| "x".into())).unwrap();
+        std::fs::write(&game, b"g").unwrap();
+        let on = plan(&json!({}), &home, &prof, &exe, &game, &croot, &cache, "cold", false).expect("a plan");
+        assert_eq!(on.record["seed"]["chosen"].as_str().map(PathBuf::from), Some(other.clone()), "{}", on.record["seed"]);
+        assert!(on.seed.lock().unwrap().is_some());
+        let off = plan(&json!({"prewarm": {"seed": false}}), &home, &prof, &exe, &game, &croot, &cache, "cold", false).expect("a plan");
+        assert!(off.record["seed"]["chosen"].is_null(), "{}", off.record["seed"]);
+        assert_eq!(off.record["seed"]["why"], SEED_OFF);
+        assert!(off.seed.lock().unwrap().is_none());
     }
 
     #[test]

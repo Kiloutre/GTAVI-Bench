@@ -92,18 +92,14 @@ enabled = false               # true: after the fixed shots, hold candidate pose
 # seed_from = []              # more GTAVI-Bench cache folders (or folders holding them) to seed a cold cache from, e.g.
 #                             # ['%LOCALAPPDATA%\GTAVI-bench\gtavibench-val1\cache']; besides the cache root's own folders and
 #                             # the tool's cache registry. Only stamped Bench caches of the same profile (the play cache is play_seed's)
+# seed = true                 # false: never seed a cache that is not warm from another GTAVI-Bench cache (the cache root's
+#                             # other folders, the tool's cache registry, seed_from); play_seed is separate (1.0.25)
 # play_seed = true            # false: never seed a Bench cache that is not warm from your own play cache for the port
 #                             # (docs/DESIGN.md, "Seed from the play cache"; the play cache is only ever read)
 # skip_warmup = "route"       # skip the separate warm-up pass when the seeded list came from a run that finished the route;
 #                             # "always": whenever a list was seeded (a cold-launch test); "never": keep the warm-up pass
 # preload_max_s = 1800        # RETIRED: read and ignored. The port's preload and the pre-launch commands have no time limit
 #                             # (shader warm-up never gives up: it ends when it is done, when the game exits, or on Cancel)
-
-[memory]                      # the commit guard (1.0.22, docs/DESIGN.md, "Commit guard")
-# commit_floor_mib = 1024     # while a port runs, free system commit (memory plus page file Windows can still promise) under this
-#                             # on two samples in a row (at most 1.5 s apart, the commit limit not growing) ends the port's
-#                             # processes before the PC runs out; the run says why (warning COMMIT_GUARD_STOP). 0: off.
-#                             # Nothing before Run refuses a run for it
 
 [launch]                      # a second start after an early crash (1.0.24, docs/DESIGN.md, "Second start after an early crash")
 # relaunch_after_early_crash = true   # a port that crashes before the game world on its first start is started once more,

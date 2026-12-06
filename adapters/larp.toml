@@ -41,7 +41,8 @@ make_dirs = ["{home}/localappdata"]
 read_only_env = ["{P}_FSR_PATH"]   # a folder of the port's own program files (AMD's DLLs beside larp.exe), only loaded from: not the user's layer data
 nv_shader_heap_min_mb = 1024      # before Run, NVIDIA's shader heap for larp.exe (driver setting 0x001ABC0F) is read from the driver's profiles, never changed; below this: warning NV_SHADER_HEAP_DEFAULT
 pipelines_up_front = true         # larp makes every pipeline the title creates at its start before the title gets input (larp-gpu pipeline/make.rs holding_input); with the heap at the driver's default the warning adds notes.shader_heap_seen
-self_title_press = "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 1800 s after the start (as long as Bench waits for the world on a warm-up pass)"
+preload_jobs_env = "{P}_PRELOAD_THREADS"   # 1.0.25: larp after 2026-12-06 (459db13 larp-gpu pipeline/make.rs worker_count) makes its start-up pipelines (the queue the title waits on) on this many workers, 3/4 of the logical processors by default; Bench sets half (bench_core::preloadcap). Older builds ignore it. LARP_PRELOAD (a whole-list pass before the game) is never set
+self_title_press = "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 14400 s (4 h) after the start (1.0.25: Bench waits past its limit while larp still makes pipelines, and larp takes input only once its queue is empty)"
 [launch.env]
 "LOCALAPPDATA" = "{home}/localappdata"   # its default %LOCALAPPDATA%\larp\{cache,data} land in the tool's home if a switch is ever missed
 "NO_COLOR" = "1"
@@ -49,6 +50,10 @@ self_title_press = "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 
 "{P}_CACHE_DIR" = "{cache}"
 "{P}_DATA_DIR" = "{save}"
 "{P}_INPUT_SCRIPT" = "{run}/input-script.txt"
+"{P}_NO_MODS" = "1"             # 1.0.25: larp after 2026-12-06 loads every .dll/.asi in mods\ folders (its root, beside larp.exe, %LOCALAPPDATA%\larp\mods; 459db13 apps/larp/src/mods.rs): none in a benchmark run. Older builds have no such loader and no such variable
+"{P}_NO_ADVISOR" = "1"          # 1.0.25: its start-up advisor (shader heap, RAM speed) only prints; Bench reads the heap itself (459db13 apps/larp/src/advisor.rs)
+"{P}_LANGUAGE" = "en"           # 1.0.25: its display language (459db13 larp-core i18n.rs); the log lines Bench reads stay English either way
+"{P}_SKIP_INTRO" = "1"          # 1.0.25: skips only the intro movie (459db13 larp-hle modules/bink.rs), beside -skipToIIS
 "{P}_FSR_PATH" = '{layer}\fsr'  # AMD's FidelityFX DLLs: the release ships them in bin\fsr (launch.ps1); FSR needs the folder named (larp-gpu ffx.rs:329). A backslash: it is joined into a LoadLibraryExW path with LOAD_WITH_ALTERED_SEARCH_PATH, which wants backslashes
 [[launch.write_file]]           # read once when its input hub starts (larp-hle gameinput/script.rs); a bad line refuses the whole script
 path = "{run}/input-script.txt"
@@ -177,6 +182,426 @@ text = """
 1740s press A
 1770s press A
 1800s press A
+1830s press A
+1860s press A
+1890s press A
+1920s press A
+1950s press A
+1980s press A
+2010s press A
+2040s press A
+2070s press A
+2100s press A
+2130s press A
+2160s press A
+2190s press A
+2220s press A
+2250s press A
+2280s press A
+2310s press A
+2340s press A
+2370s press A
+2400s press A
+2430s press A
+2460s press A
+2490s press A
+2520s press A
+2550s press A
+2580s press A
+2610s press A
+2640s press A
+2670s press A
+2700s press A
+2730s press A
+2760s press A
+2790s press A
+2820s press A
+2850s press A
+2880s press A
+2910s press A
+2940s press A
+2970s press A
+3000s press A
+3030s press A
+3060s press A
+3090s press A
+3120s press A
+3150s press A
+3180s press A
+3210s press A
+3240s press A
+3270s press A
+3300s press A
+3330s press A
+3360s press A
+3390s press A
+3420s press A
+3450s press A
+3480s press A
+3510s press A
+3540s press A
+3570s press A
+3600s press A
+3630s press A
+3660s press A
+3690s press A
+3720s press A
+3750s press A
+3780s press A
+3810s press A
+3840s press A
+3870s press A
+3900s press A
+3930s press A
+3960s press A
+3990s press A
+4020s press A
+4050s press A
+4080s press A
+4110s press A
+4140s press A
+4170s press A
+4200s press A
+4230s press A
+4260s press A
+4290s press A
+4320s press A
+4350s press A
+4380s press A
+4410s press A
+4440s press A
+4470s press A
+4500s press A
+4530s press A
+4560s press A
+4590s press A
+4620s press A
+4650s press A
+4680s press A
+4710s press A
+4740s press A
+4770s press A
+4800s press A
+4830s press A
+4860s press A
+4890s press A
+4920s press A
+4950s press A
+4980s press A
+5010s press A
+5040s press A
+5070s press A
+5100s press A
+5130s press A
+5160s press A
+5190s press A
+5220s press A
+5250s press A
+5280s press A
+5310s press A
+5340s press A
+5370s press A
+5400s press A
+5430s press A
+5460s press A
+5490s press A
+5520s press A
+5550s press A
+5580s press A
+5610s press A
+5640s press A
+5670s press A
+5700s press A
+5730s press A
+5760s press A
+5790s press A
+5820s press A
+5850s press A
+5880s press A
+5910s press A
+5940s press A
+5970s press A
+6000s press A
+6030s press A
+6060s press A
+6090s press A
+6120s press A
+6150s press A
+6180s press A
+6210s press A
+6240s press A
+6270s press A
+6300s press A
+6330s press A
+6360s press A
+6390s press A
+6420s press A
+6450s press A
+6480s press A
+6510s press A
+6540s press A
+6570s press A
+6600s press A
+6630s press A
+6660s press A
+6690s press A
+6720s press A
+6750s press A
+6780s press A
+6810s press A
+6840s press A
+6870s press A
+6900s press A
+6930s press A
+6960s press A
+6990s press A
+7020s press A
+7050s press A
+7080s press A
+7110s press A
+7140s press A
+7170s press A
+7200s press A
+7230s press A
+7260s press A
+7290s press A
+7320s press A
+7350s press A
+7380s press A
+7410s press A
+7440s press A
+7470s press A
+7500s press A
+7530s press A
+7560s press A
+7590s press A
+7620s press A
+7650s press A
+7680s press A
+7710s press A
+7740s press A
+7770s press A
+7800s press A
+7830s press A
+7860s press A
+7890s press A
+7920s press A
+7950s press A
+7980s press A
+8010s press A
+8040s press A
+8070s press A
+8100s press A
+8130s press A
+8160s press A
+8190s press A
+8220s press A
+8250s press A
+8280s press A
+8310s press A
+8340s press A
+8370s press A
+8400s press A
+8430s press A
+8460s press A
+8490s press A
+8520s press A
+8550s press A
+8580s press A
+8610s press A
+8640s press A
+8670s press A
+8700s press A
+8730s press A
+8760s press A
+8790s press A
+8820s press A
+8850s press A
+8880s press A
+8910s press A
+8940s press A
+8970s press A
+9000s press A
+9030s press A
+9060s press A
+9090s press A
+9120s press A
+9150s press A
+9180s press A
+9210s press A
+9240s press A
+9270s press A
+9300s press A
+9330s press A
+9360s press A
+9390s press A
+9420s press A
+9450s press A
+9480s press A
+9510s press A
+9540s press A
+9570s press A
+9600s press A
+9630s press A
+9660s press A
+9690s press A
+9720s press A
+9750s press A
+9780s press A
+9810s press A
+9840s press A
+9870s press A
+9900s press A
+9930s press A
+9960s press A
+9990s press A
+10020s press A
+10050s press A
+10080s press A
+10110s press A
+10140s press A
+10170s press A
+10200s press A
+10230s press A
+10260s press A
+10290s press A
+10320s press A
+10350s press A
+10380s press A
+10410s press A
+10440s press A
+10470s press A
+10500s press A
+10530s press A
+10560s press A
+10590s press A
+10620s press A
+10650s press A
+10680s press A
+10710s press A
+10740s press A
+10770s press A
+10800s press A
+10830s press A
+10860s press A
+10890s press A
+10920s press A
+10950s press A
+10980s press A
+11010s press A
+11040s press A
+11070s press A
+11100s press A
+11130s press A
+11160s press A
+11190s press A
+11220s press A
+11250s press A
+11280s press A
+11310s press A
+11340s press A
+11370s press A
+11400s press A
+11430s press A
+11460s press A
+11490s press A
+11520s press A
+11550s press A
+11580s press A
+11610s press A
+11640s press A
+11670s press A
+11700s press A
+11730s press A
+11760s press A
+11790s press A
+11820s press A
+11850s press A
+11880s press A
+11910s press A
+11940s press A
+11970s press A
+12000s press A
+12030s press A
+12060s press A
+12090s press A
+12120s press A
+12150s press A
+12180s press A
+12210s press A
+12240s press A
+12270s press A
+12300s press A
+12330s press A
+12360s press A
+12390s press A
+12420s press A
+12450s press A
+12480s press A
+12510s press A
+12540s press A
+12570s press A
+12600s press A
+12630s press A
+12660s press A
+12690s press A
+12720s press A
+12750s press A
+12780s press A
+12810s press A
+12840s press A
+12870s press A
+12900s press A
+12930s press A
+12960s press A
+12990s press A
+13020s press A
+13050s press A
+13080s press A
+13110s press A
+13140s press A
+13170s press A
+13200s press A
+13230s press A
+13260s press A
+13290s press A
+13320s press A
+13350s press A
+13380s press A
+13410s press A
+13440s press A
+13470s press A
+13500s press A
+13530s press A
+13560s press A
+13590s press A
+13620s press A
+13650s press A
+13680s press A
+13710s press A
+13740s press A
+13770s press A
+13800s press A
+13830s press A
+13860s press A
+13890s press A
+13920s press A
+13950s press A
+13980s press A
+14010s press A
+14040s press A
+14070s press A
+14100s press A
+14130s press A
+14160s press A
+14190s press A
+14220s press A
+14250s press A
+14280s press A
+14310s press A
+14340s press A
+14370s press A
+14400s press A
 """
 [launch.runtime]                # NVIDIA's DLSS files: the release ships them in bin\dlss and names the folder (launch.ps1 LARP_DLSS_PATH)
 env = "{P}_DLSS_PATH"
@@ -184,6 +609,11 @@ file = "nvngx_dlss.dll"
 search = ["{parent_env}", "{layer}/dlss", "{layer}"]
 flag = "DLSS_UNAVAILABLE"
 wanted_when = [{ upscaler = "dlss" }, { framegen = ["2x", "3x", "4x"], framegen_type = ["auto", "dlss"] }]
+[launch.nv_driver_stall]        # 1.0.25: before Run, a warning only (never a refusal): NVIDIA 616.64's shader compiler never finishes larp's replacement shader 191ecaed66eea3b1, the pipeline stays "being made" and larp holds input on its title; fixed upstream on 2026-12-06 (PR #452, 3df7496), whose builds carry the switch name below
+lacks_exe_string = "LARP_NVIDIA_SHADOW_REPLACE"
+driver_from = "616.00"
+driver_to = "620.99"
+text = "This larp build can stall forever on its title screen with NVIDIA driver 616 to 620 (one shader never finishes compiling). Update larp (fixed upstream on 2026-12-06, after v1.1.6)."
 
 [title_press]                   # Bench's own press (docs/DESIGN.md, "Bench's own title press"): A written into the title's pad field in larp's process, used only when the camera map has a measured title_press entry (none yet: until then nothing changes, the timed pad script above presses). The pad script stays written either way: it is the fallback
 memory = true
@@ -212,7 +642,7 @@ shader_compile_log = "stats-line-being-made"  # the 5 s line's '(<n> being made)
 kind = "victory-pipelines"
 pipelines_dir = "pipelines"
 book = "created-pipelines.bin"  # every pipeline the title created in earlier runs: all queued again at the next start, input held until made
-compiled_dir = "blobs"          # pipelines/blobs/<2 hex>/<rest>
+compiled_dir = "blobs*"         # pipelines/blobs/<2 hex>/<rest> (85b5b41 and the 2026-12-05 release); after 2026-12-06 on Windows pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/<2 hex>/<rest> (459db13 larp-gpu pipeline/blobs.rs:104-115): both counted
 min_bytes = 1048576
 # no [prewarm]: larp's only pre-launch step is `translate`, which translates every shader of the game (never used,
 # owner 2026-12-05: "never build all shaders"); a cold cache is warmed in game (warm-then-run)
@@ -221,13 +651,13 @@ min_bytes = 1048576
 input = "no key file, so the tool cannot press A when it sees the title screen. Instead the tool writes a timed pad script (LARP_INPUT_SCRIPT: '<s>s press A' lines, pad slot 0) that presses A on a fixed schedule up to 30 minutes after the start, the longest Bench waits for the world (a warm-up pass: twice the 240 s window wait plus twice the 600 s world wait). larp gives the title pads at rest while it holds input for its pipeline queue (gameinput.rs held_at_menu: until the queue has been empty 3 s; a cold first start makes tens of thousands of pipelines), so presses in that time are dropped, not queued, and later ones pass the title. Presses after world entry are pad A in the world, before and during the shots (the camera and clock are pinned from outside). Unverified in game: the title may need presses at other moments, and A in the world is assumed harmless."
 frame_rate = "LARP_FRAME_RATE sets the title's own frame-rate cap (video.frameRateLimit: the frame interval it asks for and the least step of its game clock); larp takes any whole number from 1 to 1000 from the variable (larp-hle settings.rs env()), its release launcher offers 30, 40 or 60. Presents use sync interval 0 with tearing allowed where the system offers it (larp-gpu host.rs TEARING), so there the cap is what holds the rate; where tearing is not offered the display's refresh holds them too. 'No cap' (frame_cap_fps = 0) is run at 1000, the highest larp takes (a 1 ms frame interval the title never reaches): 0 is refused by the variable, and unset leaves the cap the title's own settings hold (the sync-interval rate applies only while that cap is 0, which neither the variable nor settings.ini can set). Unverified in game: the title's clock and simulation above 60 frames a second"
 upscaler = "LARP_UPSCALER dlss or fsr with LARP_UPSCALER_SCALE (quality 0.6667, balanced 0.58, performance 0.5, ultra performance 0.3333, DLAA 1); 'title' is LARP_UPSCALER=off (the title's own upscaling at two thirds). No native mode without an upscaler"
-ray_tracing = "no switch: larp's ray tracing fields are untested and have no variable; left to the title (SETTINGS_UNCONTROLLED)"
-intro = "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game"
+ray_tracing = "no switch, also in builds after 2026-12-06 (459db13: ray tracing is automatic, no LARP_HW_RT or other variable); left to the title (SETTINGS_UNCONTROLLED)"
+intro = "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, and LARP_SKIP_INTRO=1 (builds after 2026-12-06 skip the intro movie with it), to skip the intro video; unverified in game"
 shader_heap = "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play"
-shader_heap_seen = "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)"
+shader_heap_seen = "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven)"
 shader_heap_tool ="with `larp nv-profile` on larp versions that have it (run once as administrator)"
 window = "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle"
-cache = "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
+cache = "pipelines/created-pipelines.bin and the compiled pipelines (pipelines/blobs/, or pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/ in builds after 2026-12-06) are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
 
 [upscaling]
 vendors = ["nvidia"]            # its README: "Needs ... an NVIDIA card"; FSR runs on any Direct3D 12 card, but the build is made for NVIDIA
@@ -355,6 +785,10 @@ note = "main after the release, read only for the shader heap (2026-12-05): apps
 repo = "github.com/Orbmu2k/nvidiaProfileInspector"
 commit = "dfb8cf78496e8fbb2489cac62405728e84792990"
 note = "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
+[[evidence]]
+repo = "github.com/gamingwithhomie/larp"
+commit = "459db1396fe1703265add4bccf81753bbd016c0c"
+note = "main of 2026-12-06 (212 commits after 85b5b41, past tag v1.1.6), read for this profile: larp-gpu pipeline/blobs.rs:104-115 (compiled pipelines in pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/ on native Windows, pipelines/blobs/ only under Wine without vkd3d), pipeline/make.rs:1231-1258 (start-up pipeline workers: LARP_PRELOAD_THREADS, default 3/4 of the logical processors, 2 to 24), apps/larp/src/mods.rs:1-13, 95-98 (mods\\ loader, LARP_NO_MODS=1), advisor.rs:8-14 (LARP_NO_ADVISOR=1), larp-core i18n.rs (LARP_LANGUAGE), larp-hle modules/bink.rs:1-10 (LARP_SKIP_INTRO=1), larp-gpu shader_replace.rs:656-684 (replacement shader 191ecaed66eea3b1 skipped on NVIDIA 616.00 to 620.99, LARP_NVIDIA_SHADOW_REPLACE); no LARP_HW_RT. None of these variables is read by 85b5b41, which ignores variables it does not know"
 
 [[variant]]                     # stock larp (CNF)
 id = "larp"
