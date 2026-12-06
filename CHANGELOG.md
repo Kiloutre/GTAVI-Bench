@@ -29,6 +29,7 @@ and versions follow [Semantic Versioning](https://semver.org/). The version is s
   - The processor share for larp's start-up pipeline workers: `LARP_PRELOAD_THREADS` = half the logical processors, like the other ports' preload switches (larp's own default is 3/4). `LARP_PRELOAD` (a whole-list pass before the game) is never set.
   - **New before-Run warning `NV_DRIVER_STALL`** (a warning, never a refusal): a larp build without the fix for NVIDIA 616 to 620 (one shader that never finishes compiling, so larp holds input on its title) on a PC with such a driver. Found by the build's executable lacking the fixed builds' `LARP_NVIDIA_SHADOW_REPLACE`; the driver is read from Windows, nothing is changed. Profile table `[launch.nv_driver_stall]`.
   - The profile's notes no longer name a ray-tracing switch (`LARP_HW_RT` does not exist upstream).
+- **MiniVI v2.0 (larp-based `MiniVI.exe`) is detected as its own variant `minivi-v2`** of the larp profile (PR #4 by an outside contributor): ray tracing through `LARP_HW_RT` (off or hardware), DLSS and FSR on NVIDIA, AMD and Intel cards; MiniVI v1 (`adapters/victory.toml`) is no longer picked for it. It takes larp's launch settings above. Status unverified; not run in game.
 
 ## [1.0.24] - 2026-12-06
 
