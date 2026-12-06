@@ -4,6 +4,10 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [Unreleased]
+
+- **Fixed: a run that never got past the title screen lost its `TITLE_NOT_REACHED` code** in the result's warning list (since 1.0.25, whose early-end report replaced the run's own codes). The run still failed with its reason; the code is back beside `RUN_ENDED_EARLY`.
+
 ## [1.0.26] - 2026-12-06
 
 **Not run in game; released without a test pass, on the owner's order.**

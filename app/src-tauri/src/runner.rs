@@ -6877,7 +6877,11 @@ fn write_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, failure: Option<St
             let _ = std::fs::write(run_dir.join("report.json"), serde_json::to_string_pretty(&rep).unwrap_or_default());
             let _ = std::fs::write(run_dir.join("summary.md"), summarize::summarize(&rep));
             out.report = Some(run_dir.join("report.json"));
+            // the run's own codes from before the report (TITLE_NOT_REACHED when the title was never
+            // reached) stay: 1.0.25 replaced them with the early-end report's (e2e_title)
+            let before = std::mem::take(&mut out.flags);
             out.flags = rep["validity"]["flags"].as_array().into_iter().flatten().filter_map(|f| f["code"].as_str().map(String::from)).collect();
+            out.flags.extend(before);
             // each warning with its reason (owner, 2026-12-05: no stealth): "CODE: detail"; info flags are
             // left to the report, except where the frame times came from when they are approximate
             // (1.0.17: the port's averages overlapping each shot)
