@@ -6,6 +6,15 @@ and versions follow [Semantic Versioning](https://semver.org/). The version is s
 
 ## [Unreleased]
 
+Verified in game on 1.0.22 (and unchanged here): the commit guard fired on larp at 7.33 GiB free with the floor at 8192 MiB, ended larp in under a second and the PC got its memory back; MiniVI's shader cache read Warm after a run (the cache verdict fix). **Nothing new in this version has been run in game.**
+
+- **Fixed: a second GTAVI-Bench, or Bench's test suite, could stop a running run's present capture** (one session name for the whole PC). Each Bench now uses its own session, sessions left by a crashed run are cleaned up, and a capture that ends early is recorded with a warning. Unverified in game.
+- **`PRESENT_EVENTS_GAP` says plainly** when the measured shots got (almost) no present events and that they use the port's averages. summary.md's frame-time line says what the shots really used. Unverified in game.
+- **A run the commit guard stopped still gets its report**, also when the stop came before the world: summary.md and the HTML name the port, say first why Bench stopped it (the same words the command line printed), and show the game process's memory from the launch to the stop (it said "RAM committed: not measured"). Every shot without frames is "not measured"; shots measured before a later stop keep their numbers; the stop stays a warning (`COMMIT_GUARD_STOP`). New report field `run.commit_guard`, `run.t0_source` `commit_guard_stop`. Unverified in game.
+- **"free after" in the guard's text is read once the port's memory is given back** (half of what it held or more, within 5 s); otherwise the text gives the free commit at the stop only. On 1.0.22 it was sampled at once and read 7.3 GiB, seconds before 60.9 GB were free. Unverified in game.
+- **A port in a folder named for a build is named by its own folder.** larp built into `larp\build-85b5b41\bin\` was called "build" (run folder, card, HTML file); the build folder's name is skipped now, its version still counts.
+- **The plan says the commit guard is on and its floor** (one line of information; it refuses nothing).
+- **A setting whose runtime is missing for the port build is not passed.** mandy without DLSS files still got `LEONIDA_DLSS_QUALITY=quality` on 1.0.21; 1.0.22 already left it out under PortWatch, and now other presets leave it out too, with the reason in `SETTINGS_SKIPPED`.
 - **The report no longer says A was pressed by hand on a port that presses it itself.** ReVIctory (its own wait-for-world script) and larp (the pad script Bench writes) leave the title screen by their own press, yet the report added `TITLE_GATE_MANUAL` ("pressed by hand") although the plan said the port presses A and nobody touched the game. Unverified in game.
 
 ## [1.0.22] - 2026-12-06
