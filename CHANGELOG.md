@@ -4,6 +4,13 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [1.0.24] - 2026-12-06
+
+**Unverified in game: nothing in this version has been run in game.** Covered by unit tests and by end-to-end tests with a test game that crashes on its first start.
+
+- **A port that crashes before the game world on its first start is started once more.** HITMAN-V7, started from a completely empty state, crashed right after its window opened twice in a row; a second start passed. Bench now starts the port again, once per run, when its first start ends in a crash before the game world, with the same plan and settings, in the same run folder. The shader cache and the port's home stay as the first start left them; the save copy and the run's data folder are made fresh. The first start's files are kept in `data\attempt-1` (never deleted, also when raw data is not kept) and its events are copied into `events.jsonl` with `"attempt": 1`. The result carries the warning `PORT_CRASHED_RELAUNCHED`, saying when the port crashed, the exception, where the first start's log is, and whether its shader cache was empty. No shot is dropped and no number is withheld. Bench never starts the port again after a close from outside, Stop or Cancel, the commit guard's stop, Bench's own close, a clean exit, or a crash after the world. A second crash ends the run as before, and the message names both crashes. `[launch] relaunch_after_early_crash = false` in config.toml turns it off; the plan and the launcher say it is on.
+- **Sending the game window behind others no longer waits on a stuck game.** After a crash, HITMAN-V7's window held Bench for about 32 s on that call; it is now asynchronous.
+
 ## [1.0.23] - 2026-12-06
 
 Verified in game on 1.0.22 (and unchanged here): the commit guard fired on larp at 7.33 GiB free with the floor at 8192 MiB, ended larp in under a second and the PC got its memory back; MiniVI's shader cache read Warm after a run (the cache verdict fix). **Nothing new in this version has been run in game.**
