@@ -4,7 +4,9 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
-## [Unreleased]
+## [1.0.27] - 2026-12-06
+
+**Not run in game.** Tests run on this source: bench-core 512, bench-win 153 (4 ignored), app 118 + 8, Python 104, JavaScript 58, and the end-to-end tests with the test game (crash at end 3, title 6, run 1, crash relaunch 3, result file 3, warnings 2, presents 1, now-fps 1, camera pin 3; watchdog, short run, relaunch and press probe passed on 1.0.26 with the same runner); 0 failed. New: an end-to-end test that makes the test game crash during the last shot, after it, and before it (1.0.26's crash-at-end change, released without a test pass, works as described).
 
 - **Fixed: a run that never got past the title screen lost its `TITLE_NOT_REACHED` code** in the result's warning list (since 1.0.25, whose early-end report replaced the run's own codes). The run still failed with its reason; the code is back beside `RUN_ENDED_EARLY`.
 - **PresentMon is no longer looked for.** Bench measures the presents itself (as administrator or in Performance Log Users, the same rights PresentMon needs), so it no longer searches PATH for PresentMon at every start; a PresentMon is used only when its path is set (Advanced, or `[collectors] presentmon_path`), as before. A run without one no longer says "PresentMon is not installed": run.json says `not_used`, and summary.md has one line, "Displayed frames: etw-native (Bench's own present capture)". `nvidia-smi` stays (it alone gives the whole card's load for the bottleneck line, clocks, temperature and power); it is looked for once per Bench process instead of at every start. summary.md names the PC's GPU when the port prints no adapter line (larp's said "GPU n/a").
