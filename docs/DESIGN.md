@@ -800,7 +800,12 @@ Checks without data are recorded as `not available` and do not hold the run back
 `world_entry_s` (600 s, from the title gate's end to world; the gate has its own `title_timeout_s`)
 and `ready_s` (360 s, world to ready); either aborts the
 run with the reason (for example "the scene did not settle within 360 s after world entry (2
-pipelines being made)").
+pipelines being made)"). Since 1.0.25 `world_entry_s` is a limit on no progress: past it, the wait
+goes on while files keep appearing or changing in the run's shader cache (listed every 20 s, four
+folders deep), with no limit of its own, and the run fails only after the limit and 180 s without
+a change ("no progress for N s", with when the cache last changed). The status then reads "Waiting
+for the world: the port is still building shaders" with no countdown; events `world-wait-extended`
+and `world-wait-ended`; a warning on the result says how long the port took. Stop ends it at once.
 
 **A warm-up pass has no time limit** (owner, 2026-12-04: "should never give up at this step at all really, manual cancellation only"). In a warm-up pass (a "Warm up shaders" job, or a Run's own warm-up pass) the window wait, the layer's preload and pre-launch commands, the title gate (`title_timeout_s`), `world_entry_s`, `ready_s`, the drain after the route (`warmup_drain_s`) and the whole-run watchdog's phase cap are all unlimited: the runner replaces them with a 30-day stand-in that no pass reaches, and the overlay, the launcher and `status` never show "gives up at/in" for a warm-up pass. It ends when the warm-up is done, when the game exits by itself (a failure with its reason: "the process exited ..."), or when the user presses Cancel (polled in every wait loop, 100 to 250 ms). The time-left estimate (`warmprog`) works without the drain cap (it keeps its own bound of a multiple of the expected length). Left as they were: the measured pass's own limits (`window_s`, `world_entry_s`, `ready_s`, title timeout, stream gate `timeout_s` and camera state wait, which move on and flag the shot), the graceful-close wait, the post-run watchdog step, and `no_detection_wait_s` (a fixed wait, not a limit). The retired config keys `[prewarm] preload_max_s` and a scenario's `warmup_drain_s` are read and ignored.
 

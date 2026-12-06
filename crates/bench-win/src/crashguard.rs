@@ -488,7 +488,6 @@ unsafe impl GlobalAlloc for GuardAlloc {
 mod tests {
     use super::*;
     use std::cell::Cell;
-    use std::fmt::Write as _;
 
     #[test]
     fn a_late_run_never_clears_the_next_runs_registration() {
