@@ -4,6 +4,10 @@ All notable changes to GTAVI-Bench. The format follows [Keep a Changelog](https:
 and versions follow [Semantic Versioning](https://semver.org/). The version is set in one place:
 `[workspace.package] version` in `Cargo.toml`.
 
+## [Unreleased]
+
+- **The report no longer says A was pressed by hand on a port that presses it itself.** ReVIctory (its own wait-for-world script) and larp (the pad script Bench writes) leave the title screen by their own press, yet the report added `TITLE_GATE_MANUAL` ("pressed by hand") although the plan said the port presses A and nobody touched the game. Unverified in game.
+
 ## [1.0.22] - 2026-12-06
 
 **Nothing in this version has been run in game.**
