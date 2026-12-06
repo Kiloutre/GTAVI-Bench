@@ -2131,7 +2131,11 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         if n > 1 {
             flags.add("TITLE_PRESS_RETRIED", "info", format!("the title screen needed {n} presses (the first was not taken)"), None);
         }
-        if tg.get("passed_by").and_then(|v| v.as_str()) == Some("not after a tool press") {
+        // a port that presses A on its title screen itself (`[launch] self_title_press`: ReVIctory's
+        // VICTORY_BENCH script, larp's pad script) leaves it after its own press, not Bench's: that
+        // is the expected way through, not a press by hand (the plan said so: PORT_PRESSES_A)
+        let port_presses = profile.data.pointer("/launch/self_title_press").and_then(|v| v.as_str()).is_some_and(|s| !s.trim().is_empty());
+        if tg.get("passed_by").and_then(|v| v.as_str()) == Some("not after a tool press") && !port_presses {
             flags.add("TITLE_GATE_MANUAL", "warn", "the title screen was left, but not right after one of the tool's presses (a press by hand, or the game moved on by itself)", None);
         }
     }
