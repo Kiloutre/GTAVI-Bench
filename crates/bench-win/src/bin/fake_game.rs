@@ -52,6 +52,8 @@
 //! code and writes nothing: a port stopped from outside, 4294967295 for TerminateProcess(-1)).
 //! `crash_starts` and `crash_after_s` (1.0.24: the first N starts sharing a `{P}_CACHE_DIR` crash
 //! that long after their start, default 1.5 s, with an exception line and exit code 0xC0000005).
+//! A `fake-crash.txt` next to the game exe (1.0.26; a number of seconds) makes the process crash
+//! that long after the file appears, as `crash_starts` does (a test picks the moment).
 //! A `fake-frame-ms.txt` next to the game exe (read every 100 ms; a number of ms) sets the frame
 //! interval from then on (default 16.667): a test changes the frame rate mid-run with it.
 
@@ -421,12 +423,18 @@ mod play {
         /// line in stdout and exit code 0xC0000005; later starts run normally
         crash_starts: u32,
         crash_after_s: f64,
+        /// `fake-crash.txt` next to the game exe (1.0.26; read every 100 ms; a number of seconds):
+        /// the process crashes that long after the file appears (it is deleted when read), with an
+        /// exception line in stdout and exit code 0xC0000005: a test ends the port at a moment of
+        /// the run it picks (a crash at the end of the run)
+        crash_file: Option<PathBuf>,
     }
 
     fn boot_mode(game_exe: Option<&String>) -> Boot {
         let mut b = Boot { crash_after_s: 1.5, ..Default::default() };
         let Some(dir) = game_exe.and_then(|g| Path::new(g).parent().map(Path::to_path_buf)) else { return b };
         b.frame_ms_file = Some(dir.join("fake-frame-ms.txt"));
+        b.crash_file = Some(dir.join("fake-crash.txt"));
         for l in std::fs::read_to_string(dir.join("fake-game.txt")).unwrap_or_default().lines() {
             let Some((k, v)) = l.split_once('=') else { continue };
             let v = v.trim();
@@ -473,6 +481,18 @@ mod play {
         while !STOP.load(Ordering::SeqCst) {
             if let Some(f) = boot.frame_ms_file.as_ref().filter(|_| Instant::now() >= next_interval) {
                 next_interval = Instant::now() + Duration::from_millis(100);
+                if let Some(c) = boot.crash_file.as_ref().filter(|c| c.is_file()) {
+                    let after = std::fs::read_to_string(c).ok().and_then(|t| t.trim().parse::<f64>().ok()).unwrap_or(0.0);
+                    let _ = std::fs::remove_file(c);
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_secs_f64(after.clamp(0.0, 60.0)));
+                        println!("VIctory: unhandled exception 0xc0000005 at victory-image-0123456789abcdef.dll+0x2215eca");
+                        let _ = std::io::stdout().flush();
+                        unsafe {
+                            let _ = windows::Win32::System::Threading::TerminateProcess(windows::Win32::System::Threading::GetCurrentProcess(), 0xC000_0005);
+                        }
+                    });
+                }
                 if let Some(ms) = std::fs::read_to_string(f).ok().and_then(|t| t.trim().parse::<f64>().ok()).filter(|m| *m > 0.0 && *m < 10_000.0) {
                     interval_us = (ms * 1000.0).round() as u64;
                 }
