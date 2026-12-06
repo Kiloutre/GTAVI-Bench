@@ -41,6 +41,7 @@ make_dirs = ["{home}/localappdata"]
 read_only_env = ["{P}_FSR_PATH"]   # a folder of the port's own program files (AMD's DLLs beside larp.exe), only loaded from: not the user's layer data
 nv_shader_heap_min_mb = 1024      # before Run, NVIDIA's shader heap for larp.exe (driver setting 0x001ABC0F) is read from the driver's profiles, never changed; below this: warning NV_SHADER_HEAP_DEFAULT
 pipelines_up_front = true         # larp makes every pipeline the title creates at its start before the title gets input (larp-gpu pipeline/make.rs holding_input); with the heap at the driver's default the warning adds notes.shader_heap_seen
+preload_jobs_env = "{P}_PRELOAD_THREADS"   # 1.0.25: larp after 2026-12-06 (459db13 larp-gpu pipeline/make.rs worker_count) makes its start-up pipelines (the queue the title waits on) on this many workers, 3/4 of the logical processors by default; Bench sets half (bench_core::preloadcap). Older builds ignore it. LARP_PRELOAD (a whole-list pass before the game) is never set
 self_title_press = "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 1800 s after the start (as long as Bench waits for the world on a warm-up pass)"
 [launch.env]
 "LOCALAPPDATA" = "{home}/localappdata"   # its default %LOCALAPPDATA%\larp\{cache,data} land in the tool's home if a switch is ever missed
@@ -49,6 +50,10 @@ self_title_press = "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 
 "{P}_CACHE_DIR" = "{cache}"
 "{P}_DATA_DIR" = "{save}"
 "{P}_INPUT_SCRIPT" = "{run}/input-script.txt"
+"{P}_NO_MODS" = "1"             # 1.0.25: larp after 2026-12-06 loads every .dll/.asi in mods\ folders (its root, beside larp.exe, %LOCALAPPDATA%\larp\mods; 459db13 apps/larp/src/mods.rs): none in a benchmark run. Older builds have no such loader and no such variable
+"{P}_NO_ADVISOR" = "1"          # 1.0.25: its start-up advisor (shader heap, RAM speed) only prints; Bench reads the heap itself (459db13 apps/larp/src/advisor.rs)
+"{P}_LANGUAGE" = "en"           # 1.0.25: its display language (459db13 larp-core i18n.rs); the log lines Bench reads stay English either way
+"{P}_SKIP_INTRO" = "1"          # 1.0.25: skips only the intro movie (459db13 larp-hle modules/bink.rs), beside -skipToIIS
 "{P}_FSR_PATH" = '{layer}\fsr'  # AMD's FidelityFX DLLs: the release ships them in bin\fsr (launch.ps1); FSR needs the folder named (larp-gpu ffx.rs:329). A backslash: it is joined into a LoadLibraryExW path with LOAD_WITH_ALTERED_SEARCH_PATH, which wants backslashes
 [[launch.write_file]]           # read once when its input hub starts (larp-hle gameinput/script.rs); a bad line refuses the whole script
 path = "{run}/input-script.txt"
@@ -212,7 +217,7 @@ shader_compile_log = "stats-line-being-made"  # the 5 s line's '(<n> being made)
 kind = "victory-pipelines"
 pipelines_dir = "pipelines"
 book = "created-pipelines.bin"  # every pipeline the title created in earlier runs: all queued again at the next start, input held until made
-compiled_dir = "blobs"          # pipelines/blobs/<2 hex>/<rest>
+compiled_dir = "blobs*"         # pipelines/blobs/<2 hex>/<rest> (85b5b41 and the 2026-12-05 release); after 2026-12-06 on Windows pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/<2 hex>/<rest> (459db13 larp-gpu pipeline/blobs.rs:104-115): both counted
 min_bytes = 1048576
 # no [prewarm]: larp's only pre-launch step is `translate`, which translates every shader of the game (never used,
 # owner 2026-12-05: "never build all shaders"); a cold cache is warmed in game (warm-then-run)
@@ -221,13 +226,13 @@ min_bytes = 1048576
 input = "no key file, so the tool cannot press A when it sees the title screen. Instead the tool writes a timed pad script (LARP_INPUT_SCRIPT: '<s>s press A' lines, pad slot 0) that presses A on a fixed schedule up to 30 minutes after the start, the longest Bench waits for the world (a warm-up pass: twice the 240 s window wait plus twice the 600 s world wait). larp gives the title pads at rest while it holds input for its pipeline queue (gameinput.rs held_at_menu: until the queue has been empty 3 s; a cold first start makes tens of thousands of pipelines), so presses in that time are dropped, not queued, and later ones pass the title. Presses after world entry are pad A in the world, before and during the shots (the camera and clock are pinned from outside). Unverified in game: the title may need presses at other moments, and A in the world is assumed harmless."
 frame_rate = "LARP_FRAME_RATE sets the title's own frame-rate cap (video.frameRateLimit: the frame interval it asks for and the least step of its game clock); larp takes any whole number from 1 to 1000 from the variable (larp-hle settings.rs env()), its release launcher offers 30, 40 or 60. Presents use sync interval 0 with tearing allowed where the system offers it (larp-gpu host.rs TEARING), so there the cap is what holds the rate; where tearing is not offered the display's refresh holds them too. 'No cap' (frame_cap_fps = 0) is run at 1000, the highest larp takes (a 1 ms frame interval the title never reaches): 0 is refused by the variable, and unset leaves the cap the title's own settings hold (the sync-interval rate applies only while that cap is 0, which neither the variable nor settings.ini can set). Unverified in game: the title's clock and simulation above 60 frames a second"
 upscaler = "LARP_UPSCALER dlss or fsr with LARP_UPSCALER_SCALE (quality 0.6667, balanced 0.58, performance 0.5, ultra performance 0.3333, DLAA 1); 'title' is LARP_UPSCALER=off (the title's own upscaling at two thirds). No native mode without an upscaler"
-ray_tracing = "no switch: larp's ray tracing fields are untested and have no variable; left to the title (SETTINGS_UNCONTROLLED)"
-intro = "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game"
+ray_tracing = "no switch, also in builds after 2026-12-06 (459db13: ray tracing is automatic, no LARP_HW_RT or other variable); left to the title (SETTINGS_UNCONTROLLED)"
+intro = "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, and LARP_SKIP_INTRO=1 (builds after 2026-12-06 skip the intro movie with it), to skip the intro video; unverified in game"
 shader_heap = "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play"
 shader_heap_seen = "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)"
 shader_heap_tool ="with `larp nv-profile` on larp versions that have it (run once as administrator)"
 window = "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle"
-cache = "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
+cache = "pipelines/created-pipelines.bin and the compiled pipelines (pipelines/blobs/, or pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/ in builds after 2026-12-06) are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
 
 [upscaling]
 vendors = ["nvidia"]            # its README: "Needs ... an NVIDIA card"; FSR runs on any Direct3D 12 card, but the build is made for NVIDIA
@@ -355,3 +360,7 @@ note = "main after the release, read only for the shader heap (2026-12-05): apps
 repo = "github.com/Orbmu2k/nvidiaProfileInspector"
 commit = "dfb8cf78496e8fbb2489cac62405728e84792990"
 note = "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
+[[evidence]]
+repo = "github.com/gamingwithhomie/larp"
+commit = "459db1396fe1703265add4bccf81753bbd016c0c"
+note = "main of 2026-12-06 (212 commits after 85b5b41, past tag v1.1.6), read for this profile: larp-gpu pipeline/blobs.rs:104-115 (compiled pipelines in pipelines/blobs-windows-v1-<adapter>-<driver>-<plain|pix>/ on native Windows, pipelines/blobs/ only under Wine without vkd3d), pipeline/make.rs:1231-1258 (start-up pipeline workers: LARP_PRELOAD_THREADS, default 3/4 of the logical processors, 2 to 24), apps/larp/src/mods.rs:1-13, 95-98 (mods\\ loader, LARP_NO_MODS=1), advisor.rs:8-14 (LARP_NO_ADVISOR=1), larp-core i18n.rs (LARP_LANGUAGE), larp-hle modules/bink.rs:1-10 (LARP_SKIP_INTRO=1), larp-gpu shader_replace.rs:656-684 (replacement shader 191ecaed66eea3b1 skipped on NVIDIA 616.00 to 620.99, LARP_NVIDIA_SHADOW_REPLACE); no LARP_HW_RT. None of these variables is read by 85b5b41, which ignores variables it does not know"
