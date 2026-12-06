@@ -28,12 +28,139 @@ use crate::util::epoch_s;
 /// The sessions' name prefix (see [`session_name`]).
 pub const SESSION_NAME: &str = "GTAVI-Bench presents";
 
-/// This process's session name, "GTAVI-Bench presents <PID>". 1.0.23: one name served the whole
-/// machine until 1.0.22 and a start replaced a running session of that name, so a second Bench, or
-/// Bench's end-to-end tests run elevated beside a real run, stopped the run's capture (a 1.0.22
-/// MiniVI run got 11 presents, a 1.0.21 ReVIctory run lost its last shot's).
+/// This process's session name, "GTAVI-Bench presents <PID> <image>" (the image: this exe's file
+/// name, as Windows lists the process). 1.0.23: one name served the whole machine until 1.0.22 and
+/// a start replaced a running session of that name, so a second Bench, or Bench's end-to-end tests
+/// run elevated beside a real run, stopped the run's capture (a 1.0.22 MiniVI run got 11 presents,
+/// a 1.0.21 ReVIctory run lost its last shot's). The PID and image let a later Bench tell a
+/// leftover of a dead process ([`sessions_to_stop`]) from a live one. Without a readable image the
+/// name is "GTAVI-Bench presents <PID>", which no sweep ever stops.
 pub fn session_name() -> String {
-    format!("{SESSION_NAME} {}", std::process::id())
+    let image = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).filter(|n| !n.is_empty());
+    session_name_for(std::process::id(), image.as_deref())
+}
+
+/// [`session_name`] for a given PID and image.
+pub fn session_name_for(pid: u32, image: Option<&str>) -> String {
+    match image {
+        Some(i) => format!("{SESSION_NAME} {pid} {i}"),
+        None => format!("{SESSION_NAME} {pid}"),
+    }
+}
+
+/// What a session name says about its owner.
+#[derive(Debug, PartialEq)]
+pub enum SessionOwner {
+    /// not a present session of Bench's
+    NotOurs,
+    /// "GTAVI-Bench presents", the one name of versions up to 1.0.22
+    Legacy,
+    /// "GTAVI-Bench presents <PID> <image>"
+    Process(u32, String),
+    /// ours, but without an image (or unreadable): never stopped by a sweep
+    Unknown,
+}
+
+pub fn session_owner(name: &str) -> SessionOwner {
+    let Some(rest) = name.strip_prefix(SESSION_NAME) else { return SessionOwner::NotOurs };
+    if rest.is_empty() {
+        return SessionOwner::Legacy;
+    }
+    let Some(rest) = rest.strip_prefix(' ') else { return SessionOwner::NotOurs };
+    let (pid, image) = match rest.split_once(' ') {
+        Some((p, i)) => (p, i),
+        None => return SessionOwner::Unknown,
+    };
+    match pid.parse::<u32>() {
+        Ok(pid) if !image.trim().is_empty() => SessionOwner::Process(pid, image.to_string()),
+        _ => SessionOwner::Unknown,
+    }
+}
+
+/// Whether an image name is GTAVI-Bench's (any version: "GTAVI-Bench.exe", a renamed copy that
+/// keeps the name's start, a developer build).
+pub fn is_bench_image(image: &str) -> bool {
+    let l = image.to_ascii_lowercase();
+    l.starts_with("gtavi-bench") || l.starts_with("gtavi_bench")
+}
+
+/// The sweep's decision (1.0.23), a pure function: which of the running sessions `sessions` to
+/// stop. A session "GTAVI-Bench presents <PID> <image>" is stopped when no process `<PID>` with that
+/// image (case-insensitive) or a GTAVI-Bench image runs any more (PIDs are reused: the image must match too); this
+/// process's own (`me`) is never swept. The old fixed name of versions up to 1.0.22 is stopped only
+/// when no other GTAVI-Bench process runs (it may be a running old Bench's). Any other name, and
+/// ours without an image, is left alone. `procs`: (pid, image) of every running process.
+pub fn sessions_to_stop(sessions: &[String], procs: &[(u32, String)], me: u32) -> Vec<String> {
+    let other_bench = procs.iter().any(|(p, i)| *p != me && is_bench_image(i));
+    sessions.iter().filter(|n| match session_owner(n) {
+        SessionOwner::Legacy => !other_bench,
+        // live: the PID runs that image, or any GTAVI-Bench image (a name spelled differently)
+        SessionOwner::Process(pid, image) => pid != me && !procs.iter().any(|(p, i)| *p == pid && (i.eq_ignore_ascii_case(&image) || is_bench_image(i))),
+        SessionOwner::NotOurs | SessionOwner::Unknown => false,
+    }).cloned().collect()
+}
+
+/// The names of the event trace sessions running on this machine (QueryAllTraces; up to 64, the
+/// system's usual limit). Read-only.
+fn running_session_names() -> Result<Vec<String>, String> {
+    const SLOTS: usize = 64;
+    const NAME_BYTES: usize = 1024 * 2;
+    const ERROR_MORE_DATA: u32 = 234;
+    let base = std::mem::size_of::<EVENT_TRACE_PROPERTIES>();
+    let words = (base + 2 * NAME_BYTES).div_ceil(8);
+    let mut bufs: Vec<Vec<u64>> = (0..SLOTS).map(|_| vec![0u64; words]).collect();
+    let mut ptrs: Vec<*mut EVENT_TRACE_PROPERTIES> = bufs.iter_mut().map(|b| {
+        let p = b.as_mut_ptr() as *mut EVENT_TRACE_PROPERTIES;
+        unsafe {
+            (*p).Wnode.BufferSize = (words * 8) as u32;
+            (*p).LoggerNameOffset = base as u32;
+            (*p).LogFileNameOffset = (base + NAME_BYTES) as u32;
+        }
+        p
+    }).collect();
+    let mut count = 0u32;
+    let st = unsafe { QueryAllTracesW(&mut ptrs, &mut count) }.0;
+    if st != 0 && st != ERROR_MORE_DATA {
+        return Err(format!("the running event trace sessions could not be listed (QueryAllTraces error {st})"));
+    }
+    let n = (count as usize).min(SLOTS);
+    Ok(ptrs.iter().take(n).map(|p| unsafe {
+        let off = (**p).LoggerNameOffset as usize;
+        if off == 0 || off + 2 > words * 8 {
+            return String::new();
+        }
+        let s = (*p as *const u8).add(off) as *const u16;
+        let max = (words * 8 - off) / 2;
+        let mut len = 0;
+        while len < max && std::ptr::read_unaligned(s.add(len)) != 0 {
+            len += 1;
+        }
+        let v: Vec<u16> = (0..len).map(|i| std::ptr::read_unaligned(s.add(i))).collect();
+        String::from_utf16_lossy(&v)
+    }).collect())
+}
+
+/// Stop the present sessions that dead Bench processes left (see [`sessions_to_stop`]): Ok(the
+/// names stopped) or Err(why the sweep could not run). It never stops a live Bench's session, and
+/// its failure never stops a run (the caller records it and goes on).
+pub fn sweep_stale_sessions() -> Result<Vec<String>, String> {
+    let names = running_session_names()?;
+    let stop = sessions_to_stop(&names, &crate::winproc::processes(), std::process::id());
+    for n in &stop {
+        stop_named(n);
+    }
+    Ok(stop)
+}
+
+/// A sweep's result for run.json and the log.
+fn sweep_json(r: &Result<Vec<String>, String>) -> Value {
+    match r {
+        Ok(v) => json!({"stopped": v}),
+        Err(e) => {
+            eprintln!("GTAVI-Bench: present capture: stale-session sweep failed, the run goes on: {e}");
+            json!({"error": e})
+        }
+    }
 }
 const PROBE_NAME: &str = "GTAVI-Bench rights probe";
 const ERROR_ACCESS_DENIED: u32 = 5;
@@ -352,6 +479,8 @@ pub struct PresentCapture {
     freq: i64,
     epoch0: f64,
     source: &'static str,
+    /// the stale-session sweep at the start (null for the synthetic source)
+    sweep_start: Value,
 }
 
 /// The presents of a running capture as they close (see [`PresentCapture::live`]).
@@ -388,6 +517,9 @@ pub struct CaptureOutcome {
     /// 1.0.23: the session ended before the run stopped it (epoch seconds), stopped from outside or
     /// by Windows; the presents after it are missing. None: it ran until the stop.
     pub ended_early_at: Option<f64>,
+    /// 1.0.23: the stale-session sweeps ({"at_start", "at_stop"}: the names stopped, or the error);
+    /// null for the synthetic source
+    pub sweep: Value,
 }
 
 impl PresentCapture {
@@ -400,6 +532,9 @@ impl PresentCapture {
         }
         // the clock pair that places QPC timestamps on the harness clock, read together: reading the
         // epoch after the session had started put every present late by the start's duration
+        // 1.0.23: stop the sessions dead Bench processes left (never a live Bench's); a failed
+        // sweep is recorded and the capture goes on
+        let sweep_start = sweep_json(&sweep_stale_sessions());
         let (qpc0, freq, epoch0) = clock_pair();
         let shared = Arc::new(Shared { tracker: Mutex::new(Some(Tracker::new(pid, freq))), ended_at: Mutex::new(None) });
         let sname = session_name();
@@ -473,7 +608,7 @@ impl PresentCapture {
             stop_now(&mut props);
             StartError::Failed(format!("the consumer thread could not start: {e}"))
         })?;
-        Ok(PresentCapture { pid, shared, inner: Inner::Etw { control, trace: tv, props, thread: Some(thread), filtered }, qpc0, freq, epoch0, source: "etw" })
+        Ok(PresentCapture { pid, shared, inner: Inner::Etw { control, trace: tv, props, thread: Some(thread), filtered }, qpc0, freq, epoch0, source: "etw", sweep_start })
     }
 
     /// A stand-in fed with synthetic events (end-to-end tests of the run pipeline, where no
@@ -508,7 +643,7 @@ impl PresentCapture {
                 std::thread::sleep(Duration::from_millis(10));
             }
         }).ok();
-        PresentCapture { pid, shared, inner: Inner::Synthetic { stop, thread }, qpc0, freq, epoch0, source: "synthetic" }
+        PresentCapture { pid, shared, inner: Inner::Synthetic { stop, thread }, qpc0, freq, epoch0, source: "synthetic", sweep_start: Value::Null }
     }
 
     pub fn pid(&self) -> u32 {
@@ -553,8 +688,14 @@ impl PresentCapture {
         let (events_lost, buffers_lost, event_id_filter, ended_early_at) = self.halt();
         let tracker = self.shared.tracker.lock().ok().and_then(|mut t| t.take());
         let (records, stats) = tracker.map(|t| t.finish_all()).unwrap_or_default();
+        // 1.0.23: sweep again once ours is stopped (a Bench that crashed during this run)
+        let sweep = if self.source == "etw" {
+            json!({"at_start": std::mem::take(&mut self.sweep_start), "at_stop": sweep_json(&sweep_stale_sessions())})
+        } else {
+            Value::Null
+        };
         CaptureOutcome { pid: self.pid, records, stats, freq: self.freq, qpc0: self.qpc0, epoch0: self.epoch0, events_lost, buffers_lost,
-                         source: self.source, event_id_filter, ended_early_at }
+                         source: self.source, event_id_filter, ended_early_at, sweep }
     }
 }
 
@@ -613,6 +754,9 @@ impl CaptureOutcome {
             "file": if csv_ok { json!("presents.csv") } else { Value::Null },
         });
         let (fail, warning) = capture_verdict(c.presented as u64, c.displayed as u64, c.unknown as u64, self.events_lost, self.buffers_lost);
+        if !self.sweep.is_null() {
+            info["sweep"] = self.sweep.clone();
+        }
         let mut warning = warning;
         if let Some(t) = self.ended_early_at {
             info["ended_early_at"] = json!(t);
@@ -663,6 +807,54 @@ mod tests {
         // only missing data fails
         assert!(capture_verdict(0, 0, 0, Some(5), Some(0)).0.is_some());
         assert!(capture_verdict(10, 0, 10, Some(0), Some(0)).0.is_some());
+    }
+
+    fn procs(v: &[(u32, &str)]) -> Vec<(u32, String)> {
+        v.iter().map(|(p, i)| (*p, i.to_string())).collect()
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn session_names_carry_pid_and_image() {
+        assert_eq!(session_name_for(4242, Some("GTAVI-Bench.exe")), "GTAVI-Bench presents 4242 GTAVI-Bench.exe");
+        assert_eq!(session_owner("GTAVI-Bench presents 4242 GTAVI-Bench.exe"), SessionOwner::Process(4242, "GTAVI-Bench.exe".into()));
+        assert_eq!(session_owner("GTAVI-Bench presents 7 GTAVI-Bench (1).exe"), SessionOwner::Process(7, "GTAVI-Bench (1).exe".into()));
+        assert_eq!(session_owner("GTAVI-Bench presents"), SessionOwner::Legacy);
+        assert_eq!(session_owner(&session_name_for(9, None)), SessionOwner::Unknown);
+        assert_eq!(session_owner("GTAVI-Bench presents x GTAVI-Bench.exe"), SessionOwner::Unknown);
+        assert_eq!(session_owner("GTAVI-Bench presentsX"), SessionOwner::NotOurs);
+        assert_eq!(session_owner("GTAVI-Bench rights probe"), SessionOwner::NotOurs);
+        assert_eq!(session_owner("PresentMon"), SessionOwner::NotOurs);
+        assert!(session_name().starts_with("GTAVI-Bench presents "));
+    }
+
+    #[test]
+    fn sweep_stops_only_sessions_of_dead_bench_processes() {
+        let s = names(&["GTAVI-Bench presents 100 GTAVI-Bench.exe", // live Bench: kept
+                        "GTAVI-Bench presents 200 GTAVI-Bench.exe", // PID gone: stopped
+                        "GTAVI-Bench presents 300 GTAVI-Bench.exe", // PID reused by another program: stopped
+                        "GTAVI-Bench presents 400 gtavi-bench.EXE", // same image, other case: kept
+                        "GTAVI-Bench presents 500 e2e_run-0123.exe", // a live test binary: kept
+                        "GTAVI-Bench presents 600",                  // no image: never swept
+                        "GTAVI-Bench presents 1 GTAVI-Bench.exe",    // this process: never swept
+                        "NT Kernel Logger", "PresentMon"]);
+        let p = procs(&[(100, "GTAVI-Bench.exe"), (300, "notepad.exe"), (400, "GTAVI-Bench.exe"), (500, "e2e_run-0123.exe"), (1, "GTAVI-Bench.exe")]);
+        assert_eq!(sessions_to_stop(&s, &p, 1), names(&["GTAVI-Bench presents 200 GTAVI-Bench.exe", "GTAVI-Bench presents 300 GTAVI-Bench.exe"]));
+    }
+
+    #[test]
+    fn sweep_stops_the_old_fixed_name_only_without_another_bench() {
+        let s = names(&["GTAVI-Bench presents"]);
+        // only this process (and other programs): an orphan of an old version, stopped
+        assert_eq!(sessions_to_stop(&s, &procs(&[(1, "GTAVI-Bench.exe"), (2, "explorer.exe")]), 1), s);
+        // another GTAVI-Bench runs (perhaps 1.0.22, capturing): left alone
+        assert!(sessions_to_stop(&s, &procs(&[(1, "GTAVI-Bench.exe"), (2, "GTAVI-Bench.exe")]), 1).is_empty());
+        assert!(sessions_to_stop(&s, &procs(&[(1, "e2e_run-0123.exe"), (2, "gtavi-bench-old.exe")]), 1).is_empty());
+        // a session of a live Bench whose image is spelled differently is still kept
+        assert!(sessions_to_stop(&names(&["GTAVI-Bench presents 5 GTAVI-B~1.EXE"]), &procs(&[(5, "GTAVI-Bench.exe")]), 1).is_empty());
     }
 
     #[test]

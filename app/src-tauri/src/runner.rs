@@ -5908,7 +5908,13 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             if let Some(w) = external_tool_warning("Windows present events (per-frame times)", &e["present_etw"]) {
                 pr.warnings.push(w);
             } else if let Some(w) = e["present_etw"]["warning"].as_str() {
-                pr.warnings.push(format!("Windows present events (per-frame times) measured with a gap: {w} (report flag PRESENT_EVENTS_GAP)"));
+                // 1.0.23: a session that ended before the run stopped it, in plain words (the
+                // stale-session sweep's result is in this event's present_etw.sweep)
+                if e["present_etw"]["ended_early_at"].is_number() {
+                    pr.warnings.push(format!("Windows present events (Bench's per-frame times) stopped early: {w}. The shots after that use the port's own averages (approximate); the run and every number are kept (report flag PRESENT_EVENTS_GAP)"));
+                } else {
+                    pr.warnings.push(format!("Windows present events (per-frame times) measured with a gap: {w} (report flag PRESENT_EVENTS_GAP)"));
+                }
             }
             (e, t)
         }

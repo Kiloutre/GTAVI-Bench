@@ -1467,7 +1467,7 @@ I/O are reported where the run recorded them.
 **Present capture.** Displayed frames (and so generated frames) need a record of every present
 and its fate. The user's own PresentMon is preferred. When it is turned off, not found or not
 started, the tool runs its own (`[collectors] present_etw`, default `"auto"`: tried on every run; `true` and `false` override): an ETW real-time session
-("GTAVI-Bench presents <Bench's PID>", one per Bench process since 1.0.23 so a second Bench or the test suite never stops a running run's session; started and stopped by the run, and a session that ends before the run stops it is recorded as `ended_early_at` with a warning) on the providers PresentMon uses
+("GTAVI-Bench presents <PID> <image>", one per Bench process since 1.0.23 so a second Bench or the test suite never stops a running run's session; at start and stop the run stops the sessions of Bench processes that no longer run (PID and image checked) and the old fixed name "GTAVI-Bench presents" only when no other GTAVI-Bench runs, never failing the run over it (run.json `present_etw.sweep`); the test suite's runs leave the capture off unless a test asks for it; started and stopped by the run, and a session that ends before the run stops it is recorded as `ended_early_at` with a warning) on the providers PresentMon uses
 (Microsoft-Windows-DXGI, Microsoft-Windows-DxgKrnl and Microsoft-Windows-Win32k), filtered by event
 id and then by the game PID, decoded with our own code (`bench_core::presents`, PresentMon's public
 documentation as reference, none of its code).
