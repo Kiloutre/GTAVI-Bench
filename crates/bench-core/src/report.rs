@@ -23,7 +23,8 @@ pub const FLAG_PORT_SWITCHES: &str = "PORT_SWITCHES_SET";
 pub const FLAG_PRESENT_EVENTS_GAP: &str = "PRESENT_EVENTS_GAP";
 /// 1.0.19: the camera or clock pin was not fully undone after the run (event `camera-restore`).
 pub const FLAG_CAMERA_NOT_RESTORED: &str = "CAMERA_NOT_RESTORED";
-/// 1.0.22: the commit guard ended the port before the PC ran out of memory (event `commit-guard-stop`).
+/// Run folders from 1.0.22 to 1.0.24 only: Bench stopped the port on low memory (event
+/// `commit-guard-stop`). Removed in 1.0.25; read back, never made.
 pub const FLAG_COMMIT_GUARD_STOP: &str = "COMMIT_GUARD_STOP";
 const GIB: f64 = (1u64 << 30) as f64;
 const HOST_CPU_WARN_PCT: f64 = 90.0;
@@ -1329,21 +1330,22 @@ fn id_inputs(run: &RunData, sc: &Loaded, path: &Loaded, preset: &Loaded) -> Stri
 }
 
 const T0_FALLBACK_SOURCE: &str = "world_entry_plus_offset";
-/// t0 of a run the commit guard ended before the path could start: the stop.
+/// t0 of an old (1.0.22 to 1.0.24) run Bench stopped on low memory before the path could start: the stop.
 const T0_GUARD_SOURCE: &str = "commit_guard_stop";
 
 /// t0 of a run that ended early for another reason (crash, closed, timeout) before the path could
 /// start: the end (1.0.25).
 const T0_EARLY_SOURCE: &str = "run_ended_early";
-/// A run that ended before its path for another reason than the commit guard (1.0.25).
+/// A run that ended before its path (1.0.25): a crash, the port's process ending or closed from outside, a timeout.
 pub const FLAG_RUN_ENDED_EARLY: &str = "RUN_ENDED_EARLY";
 
 const GUARD_TEXT_FALLBACK: &str = "Bench stopped the port to keep the PC from running out of memory";
 const GUARD_EXIT: &str = "the commit guard ended the port at once to keep the PC from running out of memory (no graceful close was asked)";
+/// Read side only (run folders from 1.0.22 to 1.0.24, whose port Bench stopped on low memory):
 /// 1.0.22-1.0.23 stop texts carried this sentence whatever was measured.
 const GUARD_OLD_SHOTS: &str = " Shots measured before the stop keep their numbers.";
 
-/// The commit guard's stop in words, with what the shots kept (CLI, results screen, report):
+/// An old run's stored stop in words (read side only), with what the shots kept:
 /// "keep their numbers" only when shots were measured before the stop (1.0.23 said it after a stop
 /// during the warm-up, before any shot).
 pub fn guard_text(stop: &str, measured: usize, total: usize) -> String {
@@ -1361,8 +1363,8 @@ pub fn ended_text(reason: &str, measured: usize, total: usize, at: &str) -> Stri
     }
 }
 
-/// How a run ended before its measured shots (1.0.25): the commit guard's stop (event
-/// `commit-guard-stop`) or another early end the runner recorded (`run-ended-early`: a crash, the
+/// How a run ended before its measured shots (1.0.25): an old run's stored stop (event
+/// `commit-guard-stop`, 1.0.22 to 1.0.24) or an early end the runner recorded (`run-ended-early`: a crash, the
 /// port's process ending or closed from outside, a timeout). The follow-on warnings name it as
 /// their cause instead of reading like separate faults.
 struct EarlyEnd {
@@ -1425,8 +1427,8 @@ fn ended_early_block(run: &RunData, e: &Value, text: String) -> Value {
     b
 }
 
-/// The commit guard's stop (`run.commit_guard`, 1.0.23): what it saw and the game process's memory
-/// from the launch to the stop (the shots' windows hold none when the stop came before them).
+/// An old run's stored stop (`run.commit_guard`, 1.0.23/1.0.24 run folders; read side only): what
+/// was recorded and the game process's memory from the launch to the stop.
 fn commit_guard_block(run: &RunData, e: &Value) -> Value {
     let t = e["t"].as_f64().unwrap_or(0.0);
     let launch = load_marks(run).launch;
@@ -1593,10 +1595,10 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     if t0_source == T0_FALLBACK_SOURCE {
         flags.add("T0_FALLBACK", "warn", "no camera-pin event: t0 is world entry plus the path's pin offset", None);
     }
-    // a port the commit guard ended before its world still gets its report (owner, 2026-12-06):
-    // the path is placed at the stop, so every shot is "not measured" (no frames), and the memory
-    // from the launch to the stop is in `run.commit_guard`; 1.0.25: the same for any early end (a
-    // crash, the port closed, a timeout), with `run.ended_early`
+    // a run that ended before its world still gets its report (1.0.25): the path is placed at the
+    // end, so every shot is "not measured" (no frames), and the memory from the launch to the end
+    // is in `run.ended_early`; read side only: a run folder from 1.0.22 to 1.0.24 whose port Bench
+    // stopped on low memory regenerates the same way, with `run.commit_guard`
     let t0 = match (t0, early.as_ref()) {
         (Some(t), _) => t,
         (None, Some(e)) => {
@@ -1686,8 +1688,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         flags.add(FLAG_CAMERA_NOT_RESTORED, "warn", format!("the camera was not fully put back in the game after the run (the measurement is not affected): {}",
             e["error"].as_str().unwrap_or("no reason recorded")), None);
     }
-    // 1.0.22: the commit guard ended the port before the PC ran out of memory (a warning: the shots
-    // measured before the stop keep their numbers)
+    // read side only (run folders from 1.0.22 to 1.0.24): the stored stop, a warning with its stored text
     if let Some(e) = guard_stop {
         // the detail gets what the shots kept once they are counted (below)
         flags.add(FLAG_COMMIT_GUARD_STOP, "warn", e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK).to_string(), None);

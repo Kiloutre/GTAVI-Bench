@@ -619,10 +619,11 @@ fn a_present_capture_gap_and_a_camera_left_pinned_are_warnings_with_reasons() {
     assert_eq!(valid(&r), valid(&plain), "warnings never take a shot's numbers");
 }
 
-/// 1.0.22: the commit guard's stop is a warning with its reason (COMMIT_GUARD_STOP); the shots
-/// measured keep their numbers.
+/// A run folder from 1.0.22 to 1.0.24 that holds a low-memory stop (removed in 1.0.25; no run makes
+/// it any more) still regenerates: the stored stop is a warning with its stored text
+/// (COMMIT_GUARD_STOP); the shots measured keep their numbers.
 #[test]
-fn a_commit_guard_stop_is_a_warning_with_its_reason() {
+fn an_old_runs_stored_low_memory_stop_regenerates_as_a_warning_with_its_text() {
     let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
     let sc = defs::load_scenario("indoor", &fixture).unwrap();
     let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
@@ -643,11 +644,11 @@ fn a_commit_guard_stop_is_a_warning_with_its_reason() {
     assert_eq!(valid(&r), valid(&plain), "a warning never takes a shot's numbers");
 }
 
-/// 1.0.23: a port the commit guard ended before its world (larp, 2026-12-06) still gets its report:
-/// every shot "not measured", the reason in plain words in the summary and the HTML, and the game
-/// process's memory from the launch to the stop (the stub said "RAM committed: not measured").
+/// A run folder from 1.0.23/1.0.24 whose port Bench stopped on low memory before its world (larp,
+/// 2026-12-06; the stop was removed in 1.0.25) still regenerates: every shot "not measured", the
+/// stored reason as it is in the summary and the HTML, and the stored memory up to the stop.
 #[test]
-fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
+fn an_old_run_stopped_on_low_memory_before_its_world_still_regenerates() {
     let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
     let sc = defs::load_scenario("indoor", &fixture).unwrap();
     let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
@@ -658,7 +659,7 @@ fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
     run.events.retain(|e| !["nav-done", "first_3d_frame", "world", "camfreeze", "camera-pinned"].contains(&e["event"].as_str().unwrap_or("")));
     run.markers.clear();
     run.host_lines.clear();
-    assert!(report::build(&run, &sc, &path, &preset, &fixture, &opt).is_err(), "without the guard such a run has no report");
+    assert!(report::build(&run, &sc, &path, &preset, &fixture, &opt).is_err(), "without the stored stop such a run has no report");
     let launch = run.t_launch().expect("the synthetic run's launch");
     let stop = run.procmem.iter().map(|r| r.t).fold(launch + 5.0, f64::max);
     let why = "Bench stopped the port to keep the PC from running out of memory: free system commit stayed under 8.0 GiB (7.3 GiB free of 78.8 GiB at the stop); larp.exe (PID 24376) held 51.6 GiB of private commit.";

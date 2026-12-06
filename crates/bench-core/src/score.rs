@@ -626,7 +626,7 @@ const DOT: &str = " \u{00b7} ";
 /// The game process's memory over the measured window; None when no counter was measured.
 pub fn game_ram(rep: &Value) -> Option<GameRam> {
     game_ram_of(&rep["run_summary"]["memory"], "").or_else(|| {
-        // a run the commit guard ended before any measured window (1.0.23): the memory from the
+        // an old (1.0.23/1.0.24) run stopped on low memory before any measured window: the memory from the
         // launch to the stop, labelled so (the memory part uses the same window, with a note)
         rep.pointer("/run/commit_guard/memory").and_then(|m| game_ram_of(m, ", from the launch to Bench's stop"))
             // 1.0.25: any other early end (a crash, the port closed, a timeout)

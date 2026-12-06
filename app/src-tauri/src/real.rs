@@ -1438,8 +1438,6 @@ impl Service for RealService {
         if !named.is_empty() {
             out.blockers.push(format!("a launch variable names the user's own layer data (never allowed): {}", named.join(", ")));
         }
-        // 1.0.23: the commit guard, as information (it refuses nothing)
-        out.lines.push(bench_win::commitguard::plan_line(&cfg));
         // 1.0.24: one more start after a crash before the game world, as information
         out.lines.push(bench_core::relaunch::plan_line(&cfg));
         // PortWatch: the game's output must be able to reach 3840x2160
@@ -2284,5 +2282,22 @@ mod port_cache_tests {
         fsr.insert("upscaler".into(), json!("none"));
         let rt = layers::find_runtime(&p, &fsr, exe, &|_| None, &|_| false);
         assert_eq!(runtime_less(&p, &fsr, rt.as_ref()).0, Vec::<String>::new());
+    }
+}
+
+/// 1.0.25: the memory floor of 1.0.22 to 1.0.24 is gone; a config.toml that still sets it loads
+/// with no error and the key is ignored.
+#[cfg(test)]
+mod removed_key_tests {
+    use super::*;
+
+    #[test]
+    fn a_config_with_the_removed_memory_floor_loads_without_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("config.toml"), "[memory]\ncommit_floor_mib = 1024\n\n[collectors]\npretest_seconds = 3\n").unwrap();
+        let svc = RealService::with(tmp.path().to_path_buf(), TestOptions::default());
+        let cfg = svc.tool_config();
+        assert!(cfg.get("config_error").is_none(), "{cfg}");
+        assert_eq!(cfg["collectors"]["pretest_seconds"], 3, "the rest of the file is in effect");
     }
 }

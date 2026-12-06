@@ -127,9 +127,9 @@ pub fn summarize(r: &Value) -> String {
         out.push("> **WARM-UP PASS: these results are discarded by design; do not compare them.**".into());
         out.push(String::new());
     }
-    // 1.0.23: the commit guard ended the port: said first, in the words the run printed, with the
-    // game process's memory up to the stop (a warning, not a verdict)
-    // 1.0.25: any other early end (a crash, the port closed, a timeout) the same way
+    // 1.0.25: a run that ended early (a crash, the port closed, a timeout): said first, with the
+    // game process's memory up to the end (a warning, not a verdict); an old (1.0.23/1.0.24) run
+    // Bench stopped on low memory: its stored reason the same way (read side only)
     if let Some((g, _)) = crate::report::early_block(r) {
         out.push(format!("> **{}**", py_str(&g["text"])));
         let m = &g["memory"];
