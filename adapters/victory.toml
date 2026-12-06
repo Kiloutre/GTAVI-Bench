@@ -486,6 +486,7 @@ exe_strings_required = ["minivi-play-"]
 [variant.detect.exe_strings]
 "minivi-play-" = 4              # MiniVI's play log filename prefix (apps/victory/src/play.rs)
 "VICTORY_NAN_SCRUB" = 1         # play.rs default; part of the translator cache key
+"LARP_CACHE_DIR" = -6           # MiniVI v2.0 (larp-based) belongs to adapters/larp.toml's minivi-v2 variant
 "{P}_BENCH_CSV" = -3
 [[variant.constraint]]
 forbid = { framegen_type = "fsr4" }

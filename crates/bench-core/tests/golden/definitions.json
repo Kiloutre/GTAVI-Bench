@@ -1534,6 +1534,939 @@
     }
    }
   },
+  "larp": {
+   "version": "1.0.0",
+   "status": "unverified",
+   "title": "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages",
+   "file": "larp.toml",
+   "capabilities": {
+    "settings": [
+     "console_profile",
+     "output_resolution",
+     "upscaler",
+     "upscaler_mode",
+     "framegen",
+     "framegen_type",
+     "frame_cap_fps",
+     "window_mode"
+    ],
+    "key_file_input": null,
+    "live_settings": null,
+    "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+    "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
+    "weather_pin": null,
+    "time_of_day": null,
+    "teleport": null,
+    "camera_path_player": null,
+    "frame_log": null,
+    "frame_log_summary": "stats-line-5s",
+    "graceful_close": "sc-close",
+    "effective_settings_readback": null,
+    "shader_compile_log": "stats-line-being-made",
+    "launch": true
+   },
+   "capability_lines": [
+    "settings controlled: console_profile, output_resolution, upscaler, upscaler_mode, framegen, framegen_type, frame_cap_fps, window_mode (others: SETTINGS_UNCONTROLLED)",
+    "per-frame log: no (Bench measures frame times from present events; without them, 5 s averages: APPROXIMATE_FRAME_TIMES)",
+    "camera pin: external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+    "moving shots: no path player (CAMERA_PATH_UNAVAILABLE)",
+    "clock pin: external: the title's clock-pause flag (same map); unverified for larp",
+    "title-screen press: no key file",
+    "compile count: stats-line-being-made",
+    "settings read back: no"
+   ],
+   "save_env": "LARP_DATA_DIR",
+   "launchable": true,
+   "data": {
+    "schema": "gtavi-bench/layer-profile/1.0.0",
+    "id": "larp",
+    "version": "1.0.0",
+    "status": "unverified",
+    "title": "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages",
+    "prefix": "LARP",
+    "licence_of_layer": "GPL-3.0-or-later",
+    "detect": {
+     "exe_names": [
+      "larp.exe"
+     ],
+     "exe_dirs": [
+      "bin",
+      "target/release"
+     ],
+     "cargo_crates": [
+      "larp-gpu",
+      "larp-hle",
+      "larp-loader"
+     ],
+     "files": [
+      "apps/larp/src/run.rs",
+      ".larp-root"
+     ],
+     "text_markers": {
+      "README.md": "LARP_"
+     },
+     "priority": 2,
+     "exe_strings": {
+      "LARP_CACHE_DIR": 2,
+      "LARP_DATA_DIR": 2,
+      "LARP_INPUT_SCRIPT": 2,
+      "larp-image-": 2,
+      "LARP_UPSCALER_SCALE": 1
+     }
+    },
+    "save": {
+     "data_env": "LARP_DATA_DIR",
+     "layout": "victory-data"
+    },
+    "launch": {
+     "supported": true,
+     "argv": [
+      "{layer_exe}",
+      "run",
+      "{game_exe}",
+      "--execute"
+     ],
+     "argv_tail": [
+      "--",
+      "-skipToIIS"
+     ],
+     "cwd": "{run}",
+     "play_log": "stdout",
+     "scrub_env": [
+      "LARP_"
+     ],
+     "make_dirs": [
+      "{home}/localappdata"
+     ],
+     "read_only_env": [
+      "LARP_FSR_PATH"
+     ],
+     "nv_shader_heap_min_mb": 1024,
+     "pipelines_up_front": true,
+     "self_title_press": "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 1800 s after the start (as long as Bench waits for the world on a warm-up pass)",
+     "env": {
+      "LOCALAPPDATA": "{home}/localappdata",
+      "NO_COLOR": "1",
+      "LARP_LOG": "info",
+      "LARP_CACHE_DIR": "{cache}",
+      "LARP_DATA_DIR": "{save}",
+      "LARP_INPUT_SCRIPT": "{run}/input-script.txt",
+      "LARP_FSR_PATH": "{layer}\\fsr"
+     },
+     "write_file": [
+      {
+       "path": "{run}/input-script.txt",
+       "text": "# written by GTAVI-Bench: pad A on slot 0 until the title is passed (larp holds input while its pipeline queue drains)\n10s press A\n15s press A\n20s press A\n25s press A\n30s press A\n35s press A\n40s press A\n45s press A\n50s press A\n55s press A\n60s press A\n65s press A\n70s press A\n75s press A\n80s press A\n85s press A\n90s press A\n95s press A\n100s press A\n105s press A\n110s press A\n115s press A\n120s press A\n125s press A\n130s press A\n135s press A\n140s press A\n145s press A\n150s press A\n155s press A\n160s press A\n165s press A\n170s press A\n175s press A\n180s press A\n185s press A\n190s press A\n195s press A\n200s press A\n205s press A\n210s press A\n215s press A\n220s press A\n225s press A\n230s press A\n235s press A\n240s press A\n250s press A\n260s press A\n270s press A\n280s press A\n290s press A\n300s press A\n310s press A\n320s press A\n330s press A\n340s press A\n350s press A\n360s press A\n370s press A\n380s press A\n390s press A\n400s press A\n410s press A\n420s press A\n430s press A\n440s press A\n450s press A\n460s press A\n470s press A\n480s press A\n490s press A\n500s press A\n510s press A\n520s press A\n530s press A\n540s press A\n550s press A\n560s press A\n570s press A\n580s press A\n590s press A\n600s press A\n630s press A\n660s press A\n690s press A\n720s press A\n750s press A\n780s press A\n810s press A\n840s press A\n870s press A\n900s press A\n930s press A\n960s press A\n990s press A\n1020s press A\n1050s press A\n1080s press A\n1110s press A\n1140s press A\n1170s press A\n1200s press A\n1230s press A\n1260s press A\n1290s press A\n1320s press A\n1350s press A\n1380s press A\n1410s press A\n1440s press A\n1470s press A\n1500s press A\n1530s press A\n1560s press A\n1590s press A\n1620s press A\n1650s press A\n1680s press A\n1710s press A\n1740s press A\n1770s press A\n1800s press A\n"
+      }
+     ],
+     "runtime": {
+      "env": "LARP_DLSS_PATH",
+      "file": "nvngx_dlss.dll",
+      "search": [
+       "{parent_env}",
+       "{layer}/dlss",
+       "{layer}"
+      ],
+      "flag": "DLSS_UNAVAILABLE",
+      "wanted_when": [
+       {
+        "upscaler": "dlss"
+       },
+       {
+        "framegen": [
+         "2x",
+         "3x",
+         "4x"
+        ],
+        "framegen_type": [
+         "auto",
+         "dlss"
+        ]
+       }
+      ]
+     }
+    },
+    "title_press": {
+     "memory": true,
+     "after_log": "pipelines: every queued one is made, the title gets its input"
+    },
+    "capabilities": {
+     "settings": [
+      "console_profile",
+      "output_resolution",
+      "upscaler",
+      "upscaler_mode",
+      "framegen",
+      "framegen_type",
+      "frame_cap_fps",
+      "window_mode"
+     ],
+     "key_file_input": "",
+     "live_settings": "",
+     "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+     "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
+     "weather_pin": "",
+     "time_of_day": "",
+     "teleport": "",
+     "camera_path_player": "",
+     "frame_log": "",
+     "frame_log_summary": "stats-line-5s",
+     "graceful_close": "sc-close",
+     "effective_settings_readback": "",
+     "shader_compile_log": "stats-line-being-made"
+    },
+    "shader_cache": {
+     "kind": "victory-pipelines",
+     "pipelines_dir": "pipelines",
+     "book": "created-pipelines.bin",
+     "compiled_dir": "blobs",
+     "min_bytes": 1048576
+    },
+    "notes": {
+     "input": "no key file, so the tool cannot press A when it sees the title screen. Instead the tool writes a timed pad script (LARP_INPUT_SCRIPT: '<s>s press A' lines, pad slot 0) that presses A on a fixed schedule up to 30 minutes after the start, the longest Bench waits for the world (a warm-up pass: twice the 240 s window wait plus twice the 600 s world wait). larp gives the title pads at rest while it holds input for its pipeline queue (gameinput.rs held_at_menu: until the queue has been empty 3 s; a cold first start makes tens of thousands of pipelines), so presses in that time are dropped, not queued, and later ones pass the title. Presses after world entry are pad A in the world, before and during the shots (the camera and clock are pinned from outside). Unverified in game: the title may need presses at other moments, and A in the world is assumed harmless.",
+     "frame_rate": "LARP_FRAME_RATE sets the title's own frame-rate cap (video.frameRateLimit: the frame interval it asks for and the least step of its game clock); larp takes any whole number from 1 to 1000 from the variable (larp-hle settings.rs env()), its release launcher offers 30, 40 or 60. Presents use sync interval 0 with tearing allowed where the system offers it (larp-gpu host.rs TEARING), so there the cap is what holds the rate; where tearing is not offered the display's refresh holds them too. 'No cap' (frame_cap_fps = 0) is run at 1000, the highest larp takes (a 1 ms frame interval the title never reaches): 0 is refused by the variable, and unset leaves the cap the title's own settings hold (the sync-interval rate applies only while that cap is 0, which neither the variable nor settings.ini can set). Unverified in game: the title's clock and simulation above 60 frames a second",
+     "upscaler": "LARP_UPSCALER dlss or fsr with LARP_UPSCALER_SCALE (quality 0.6667, balanced 0.58, performance 0.5, ultra performance 0.3333, DLAA 1); 'title' is LARP_UPSCALER=off (the title's own upscaling at two thirds). No native mode without an upscaler",
+     "ray_tracing": "no switch: larp's ray tracing fields are untested and have no variable; left to the title (SETTINGS_UNCONTROLLED)",
+     "intro": "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game",
+     "shader_heap": "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play",
+     "shader_heap_seen": "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)",
+     "shader_heap_tool": "with `larp nv-profile` on larp versions that have it (run once as administrator)",
+     "window": "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle",
+     "cache": "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
+    },
+    "upscaling": {
+     "vendors": [
+      "nvidia"
+     ],
+     "upscalers": {
+      "dlss": [
+       "dlaa",
+       "quality",
+       "balanced",
+       "performance",
+       "ultraperformance"
+      ],
+      "fsr": [
+       "quality",
+       "balanced",
+       "performance",
+       "ultraperformance"
+      ],
+      "xess": []
+     },
+     "note": "DLSS and AMD FSR (FSR 4 where AMD's SDK offers it, else FSR 3.1) in place of the title's own upscaler, chosen by LARP_UPSCALER; the render size is LARP_UPSCALER_SCALE, rounded to multiples of 16 (DLAA at 0.98 or more)"
+    },
+    "portwatch": {
+     "render_log": [
+      "DLSS: feature made.*?render=(?P<rw>\\d+)x(?P<rh>\\d+) output=(?P<ow>\\d+)x(?P<oh>\\d+)"
+     ]
+    },
+    "map": [
+     {
+      "setting": "console_profile",
+      "channel": "cli",
+      "key": "--console",
+      "values": {
+       "series-x": "series-x",
+       "series-s": "series-s"
+      }
+     },
+     {
+      "setting": "output_resolution",
+      "channel": "env",
+      "key": "LARP_RESOLUTION",
+      "values": {
+       "1920x1080": "1920x1080",
+       "2560x1440": "2560x1440",
+       "3840x2160": "3840x2160"
+      }
+     },
+     {
+      "setting": "upscaler",
+      "channel": "env",
+      "key": "LARP_UPSCALER",
+      "values": {
+       "dlss": "dlss",
+       "fsr": "fsr",
+       "title": "off"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "dlss"
+      },
+      "channel": "env",
+      "key": "LARP_UPSCALER_SCALE",
+      "values": {
+       "dlaa": "1",
+       "quality": "0.6667",
+       "balanced": "0.58",
+       "performance": "0.5",
+       "ultraperformance": "0.3333"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "fsr"
+      },
+      "channel": "env",
+      "key": "LARP_UPSCALER_SCALE",
+      "values": {
+       "quality": "0.6667",
+       "balanced": "0.58",
+       "performance": "0.5",
+       "ultraperformance": "0.3333"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "title"
+      },
+      "channel": "none",
+      "value": ""
+     },
+     {
+      "setting": "framegen",
+      "channel": "env",
+      "key": "LARP_FRAME_GENERATION",
+      "values": {
+       "off": "off",
+       "2x": "2x",
+       "3x": "3x",
+       "4x": "4x"
+      }
+     },
+     {
+      "setting": "framegen_type",
+      "when": {
+       "framegen_type": "auto"
+      },
+      "channel": "none",
+      "value": ""
+     },
+     {
+      "setting": "framegen_type",
+      "when": {
+       "framegen_type": [
+        "dlss",
+        "fsr"
+       ]
+      },
+      "channel": "env",
+      "key": "LARP_FRAME_GENERATOR",
+      "values": {
+       "dlss": "dlss",
+       "fsr": "fsr"
+      }
+     },
+     {
+      "setting": "frame_cap_fps",
+      "channel": "env",
+      "key": "LARP_FRAME_RATE",
+      "values": {
+       "0": "1000",
+       "30": "30",
+       "40": "40",
+       "60": "60"
+      }
+     },
+     {
+      "setting": "window_mode",
+      "when": {
+       "window_mode": "windowed"
+      },
+      "channel": "none",
+      "value": ""
+     }
+    ],
+    "constraint": [
+     {
+      "forbid": {
+       "upscaler": [
+        "none",
+        "xess"
+       ]
+      },
+      "message": "larp has no XeSS and no native picture without an upscaler (LARP_UPSCALER is off, dlss or fsr)"
+     },
+     {
+      "forbid": {
+       "upscaler_mode": [
+        "native",
+        "ultraquality"
+       ]
+      },
+      "message": "larp's upscaler modes are quality, balanced, performance and ultra performance (DLAA with DLSS)"
+     },
+     {
+      "forbid": {
+       "upscaler": "fsr",
+       "upscaler_mode": "dlaa"
+      },
+      "message": "no DLAA mode for larp's FSR"
+     },
+     {
+      "forbid": {
+       "framegen": [
+        "5x",
+        "6x"
+       ]
+      },
+      "message": "larp's frame generation goes to 4x"
+     },
+     {
+      "forbid": {
+       "framegen_type": "fsr4"
+      },
+      "message": "larp's frame generators are dlss and fsr"
+     },
+     {
+      "forbid": {
+       "framegen_type": "fsr",
+       "framegen": [
+        "3x",
+        "4x"
+       ]
+      },
+      "message": "larp's FSR frame generation makes one picture to each frame (2x)"
+     },
+     {
+      "when": {
+       "framegen": [
+        "2x",
+        "3x",
+        "4x"
+       ]
+      },
+      "require": {
+       "upscaler": [
+        "dlss",
+        "fsr"
+       ]
+      },
+      "message": "larp's frame generation needs DLSS or FSR upscaling"
+     },
+     {
+      "forbid": {
+       "window_mode": "borderless"
+      },
+      "message": "larp opens a window; borderless is only its Alt+Enter toggle"
+     }
+    ],
+    "evidence": [
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
+      "note": "source read 2026-12-05 (tag v1c2a608-stock-original, 'Initial import of larp source (commit 1c2a608)', GPL-3.0-or-later, 'a modified version of VIctory'): apps/larp/src/main.rs (run <exe> --execute --console series-x|series-s --stream-budget, title args after --); larp-core config.rs:25-29 (LARP_CACHE_DIR, LARP_DATA_DIR, defaults %LOCALAPPDATA%\\larp); logging.rs:63-77 (tracing to stderr, LARP_LOG); larp-game settings.rs:192-315 and larp-hle settings.rs:147-195 (LARP_RESOLUTION, LARP_FRAME_RATE 1-1000, LARP_UPSCALER off|dlss|fsr, LARP_UPSCALER_SCALE 0.33-1, LARP_FRAME_GENERATION, LARP_FRAME_GENERATOR; the environment wins over data\\<title>\\settings.ini); gameinput/script.rs:1-23 (LARP_INPUT_SCRIPT); gameinput.rs:324-334 (input held at the menu); larp-gpu host.rs:12205-12210 (5 s line), dlss.rs:1161-1168 (DLSS: feature made), dlss.rs:672 (LARP_DLSS_PATH), ffx.rs:329 (LARP_FSR_PATH), pipeline/created.rs:54-60, blobs.rs, make.rs:808-905 (created-pipelines.bin queued at start, input held until made); larp-hle lifecycle.rs:173 (SC_CLOSE)"
+     },
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
+      "note": "release of 2026-12-05 read statically, never run (larp.exe sha256 CFB9F1CE9E95F89A83CA2546B9EEBD928FB03437DF6A2753F86376FA77EDFC47; its BUILD.txt names commit 57b0877 with 177 uncommitted files, not in the public repository): bin\\launch.ps1 clears LARP_*, sets LARP_CACHE_DIR, LARP_DATA_DIR, LARP_FRAME_RATE (30, 40 or 60), LARP_DLSS_PATH=bin\\dlss, LARP_FSR_PATH=bin\\fsr and runs larp.exe run <game exe> --execute [--console series-s] -- -skipToIIS; the 36 translator sources the exe embeds are byte-identical to this commit's, and every LARP_ switch in the exe is in this commit"
+     },
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "0f03265ae8737cad7e2825d9c4ca9c166af70a11",
+      "note": "main after the release, read only for the shader heap (2026-12-05): apps/larp/src/nvprofile.rs:1-17 ('Ported from Darner'; driver setting 0x001ABC0F, 512 MiB by default, 1024 or 2048 MiB 'prevents 0x887A0005 ... Device Lost crashes'; the `larp nv-profile` command), apps/larp/src/advisor.rs:1-26 (a startup warning below 1024 MiB), docs/faq.md sections 5-6 (Profile Inspector steps: 0x40000000 = 1 GB for 8-10 GB cards, 0x80000000 = 2 GB for 12 GB and more, added for larp.exe, not victory.exe). Commit 85b5b41 (the build Bench is tested with) neither reads nor sets it"
+     },
+     {
+      "repo": "github.com/Orbmu2k/nvidiaProfileInspector",
+      "commit": "dfb8cf78496e8fbb2489cac62405728e84792990",
+      "note": "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
+     }
+    ]
+   }
+  },
+  "minivi-v2": {
+   "version": "1.0.0",
+   "status": "unverified",
+   "title": "MiniVI v2.0 (larp-based, MiniVI.exe): run --execute, LARP_* + LARP_HW_RT, timed pad script",
+   "file": "larp.toml",
+   "capabilities": {
+    "settings": [
+     "console_profile",
+     "output_resolution",
+     "upscaler",
+     "upscaler_mode",
+     "framegen",
+     "framegen_type",
+     "frame_cap_fps",
+     "ray_tracing",
+     "window_mode"
+    ],
+    "key_file_input": null,
+    "live_settings": null,
+    "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+    "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
+    "weather_pin": null,
+    "time_of_day": null,
+    "teleport": null,
+    "camera_path_player": null,
+    "frame_log": null,
+    "frame_log_summary": "stats-line-5s",
+    "graceful_close": "sc-close",
+    "effective_settings_readback": null,
+    "shader_compile_log": "stats-line-being-made",
+    "launch": true
+   },
+   "capability_lines": [
+    "settings controlled: console_profile, output_resolution, upscaler, upscaler_mode, framegen, framegen_type, frame_cap_fps, ray_tracing, window_mode (others: SETTINGS_UNCONTROLLED)",
+    "per-frame log: no (Bench measures frame times from present events; without them, 5 s averages: APPROXIMATE_FRAME_TIMES)",
+    "camera pin: external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+    "moving shots: no path player (CAMERA_PATH_UNAVAILABLE)",
+    "clock pin: external: the title's clock-pause flag (same map); unverified for larp",
+    "title-screen press: no key file",
+    "compile count: stats-line-being-made",
+    "settings read back: no"
+   ],
+   "save_env": "LARP_DATA_DIR",
+   "launchable": true,
+   "data": {
+    "schema": "gtavi-bench/layer-profile/1.0.0",
+    "id": "minivi-v2",
+    "version": "1.0.0",
+    "status": "unverified",
+    "title": "MiniVI v2.0 (larp-based, MiniVI.exe): run --execute, LARP_* + LARP_HW_RT, timed pad script",
+    "prefix": "LARP",
+    "licence_of_layer": "GPL-3.0-or-later",
+    "detect": {
+     "exe_names": [
+      "MiniVI.exe"
+     ],
+     "exe_dirs": [
+      "bin",
+      "target/release"
+     ],
+     "cargo_crates": [
+      "larp-gpu",
+      "larp-hle",
+      "larp-loader"
+     ],
+     "files": [
+      "apps/larp/src/play.rs",
+      "docs/asset-policy.md"
+     ],
+     "text_markers": {
+      "README.md": "MiniVI"
+     },
+     "priority": 7,
+     "exe_strings": {
+      "LARP_CACHE_DIR": 2,
+      "LARP_DATA_DIR": 2,
+      "LARP_INPUT_SCRIPT": 2,
+      "larp-image-": 2,
+      "LARP_UPSCALER_SCALE": 1,
+      "minivi-play-": 4,
+      "LARP_HW_RT": 2
+     },
+     "files_required": [
+      "apps/larp/src/play.rs",
+      "docs/asset-policy.md"
+     ],
+     "exe_strings_required": [
+      "minivi-play-",
+      "LARP_CACHE_DIR"
+     ]
+    },
+    "save": {
+     "data_env": "LARP_DATA_DIR",
+     "layout": "victory-data"
+    },
+    "launch": {
+     "supported": true,
+     "argv": [
+      "{layer_exe}",
+      "run",
+      "{game_exe}",
+      "--execute"
+     ],
+     "argv_tail": [
+      "--",
+      "-skipToIIS"
+     ],
+     "cwd": "{run}",
+     "play_log": "stdout",
+     "scrub_env": [
+      "LARP_"
+     ],
+     "make_dirs": [
+      "{home}/localappdata"
+     ],
+     "read_only_env": [
+      "LARP_FSR_PATH"
+     ],
+     "nv_shader_heap_min_mb": 1024,
+     "pipelines_up_front": true,
+     "self_title_press": "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 1800 s after the start (as long as Bench waits for the world on a warm-up pass)",
+     "env": {
+      "LOCALAPPDATA": "{home}/localappdata",
+      "NO_COLOR": "1",
+      "LARP_LOG": "info",
+      "LARP_CACHE_DIR": "{cache}",
+      "LARP_DATA_DIR": "{save}",
+      "LARP_INPUT_SCRIPT": "{run}/input-script.txt",
+      "LARP_FSR_PATH": "{layer}\\fsr"
+     },
+     "write_file": [
+      {
+       "path": "{run}/input-script.txt",
+       "text": "# written by GTAVI-Bench: pad A on slot 0 until the title is passed (larp holds input while its pipeline queue drains)\n10s press A\n15s press A\n20s press A\n25s press A\n30s press A\n35s press A\n40s press A\n45s press A\n50s press A\n55s press A\n60s press A\n65s press A\n70s press A\n75s press A\n80s press A\n85s press A\n90s press A\n95s press A\n100s press A\n105s press A\n110s press A\n115s press A\n120s press A\n125s press A\n130s press A\n135s press A\n140s press A\n145s press A\n150s press A\n155s press A\n160s press A\n165s press A\n170s press A\n175s press A\n180s press A\n185s press A\n190s press A\n195s press A\n200s press A\n205s press A\n210s press A\n215s press A\n220s press A\n225s press A\n230s press A\n235s press A\n240s press A\n250s press A\n260s press A\n270s press A\n280s press A\n290s press A\n300s press A\n310s press A\n320s press A\n330s press A\n340s press A\n350s press A\n360s press A\n370s press A\n380s press A\n390s press A\n400s press A\n410s press A\n420s press A\n430s press A\n440s press A\n450s press A\n460s press A\n470s press A\n480s press A\n490s press A\n500s press A\n510s press A\n520s press A\n530s press A\n540s press A\n550s press A\n560s press A\n570s press A\n580s press A\n590s press A\n600s press A\n630s press A\n660s press A\n690s press A\n720s press A\n750s press A\n780s press A\n810s press A\n840s press A\n870s press A\n900s press A\n930s press A\n960s press A\n990s press A\n1020s press A\n1050s press A\n1080s press A\n1110s press A\n1140s press A\n1170s press A\n1200s press A\n1230s press A\n1260s press A\n1290s press A\n1320s press A\n1350s press A\n1380s press A\n1410s press A\n1440s press A\n1470s press A\n1500s press A\n1530s press A\n1560s press A\n1590s press A\n1620s press A\n1650s press A\n1680s press A\n1710s press A\n1740s press A\n1770s press A\n1800s press A\n"
+      }
+     ],
+     "runtime": {
+      "env": "LARP_DLSS_PATH",
+      "file": "nvngx_dlss.dll",
+      "search": [
+       "{parent_env}",
+       "{layer}/dlss",
+       "{layer}"
+      ],
+      "flag": "DLSS_UNAVAILABLE",
+      "wanted_when": [
+       {
+        "upscaler": "dlss"
+       },
+       {
+        "framegen": [
+         "2x",
+         "3x",
+         "4x"
+        ],
+        "framegen_type": [
+         "auto",
+         "dlss"
+        ]
+       }
+      ]
+     }
+    },
+    "title_press": {
+     "memory": true,
+     "after_log": "pipelines: every queued one is made, the title gets its input"
+    },
+    "capabilities": {
+     "settings": [
+      "console_profile",
+      "output_resolution",
+      "upscaler",
+      "upscaler_mode",
+      "framegen",
+      "framegen_type",
+      "frame_cap_fps",
+      "ray_tracing",
+      "window_mode"
+     ],
+     "key_file_input": "",
+     "live_settings": "",
+     "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
+     "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
+     "weather_pin": "",
+     "time_of_day": "",
+     "teleport": "",
+     "camera_path_player": "",
+     "frame_log": "",
+     "frame_log_summary": "stats-line-5s",
+     "graceful_close": "sc-close",
+     "effective_settings_readback": "",
+     "shader_compile_log": "stats-line-being-made"
+    },
+    "shader_cache": {
+     "kind": "victory-pipelines",
+     "pipelines_dir": "pipelines",
+     "book": "created-pipelines.bin",
+     "compiled_dir": "blobs",
+     "min_bytes": 1048576
+    },
+    "notes": {
+     "input": "no key file, so the tool cannot press A when it sees the title screen. Instead the tool writes a timed pad script (LARP_INPUT_SCRIPT: '<s>s press A' lines, pad slot 0) that presses A on a fixed schedule up to 30 minutes after the start, the longest Bench waits for the world (a warm-up pass: twice the 240 s window wait plus twice the 600 s world wait). larp gives the title pads at rest while it holds input for its pipeline queue (gameinput.rs held_at_menu: until the queue has been empty 3 s; a cold first start makes tens of thousands of pipelines), so presses in that time are dropped, not queued, and later ones pass the title. Presses after world entry are pad A in the world, before and during the shots (the camera and clock are pinned from outside). Unverified in game: the title may need presses at other moments, and A in the world is assumed harmless.",
+     "frame_rate": "LARP_FRAME_RATE sets the title's own frame-rate cap (video.frameRateLimit: the frame interval it asks for and the least step of its game clock); larp takes any whole number from 1 to 1000 from the variable (larp-hle settings.rs env()), its release launcher offers 30, 40 or 60. Presents use sync interval 0 with tearing allowed where the system offers it (larp-gpu host.rs TEARING), so there the cap is what holds the rate; where tearing is not offered the display's refresh holds them too. 'No cap' (frame_cap_fps = 0) is run at 1000, the highest larp takes (a 1 ms frame interval the title never reaches): 0 is refused by the variable, and unset leaves the cap the title's own settings hold (the sync-interval rate applies only while that cap is 0, which neither the variable nor settings.ini can set). Unverified in game: the title's clock and simulation above 60 frames a second",
+     "upscaler": "LARP_UPSCALER dlss or fsr with LARP_UPSCALER_SCALE (quality 0.6667, balanced 0.58, performance 0.5, ultra performance 0.3333, DLAA 1); 'title' is LARP_UPSCALER=off (the title's own upscaling at two thirds). No native mode without an upscaler",
+     "ray_tracing": "LARP_HW_RT=0 disables DXR hardware ray tracing (apps/larp/src/run.rs:199); LARP_HW_RT=1 (default) enables DXR hardware ray tracing",
+     "intro": "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game",
+     "shader_heap": "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play",
+     "shader_heap_seen": "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)",
+     "shader_heap_tool": "with `larp nv-profile` on larp versions that have it (run once as administrator)",
+     "window": "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle",
+     "cache": "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
+    },
+    "upscaling": {
+     "vendors": [
+      "nvidia",
+      "amd",
+      "intel"
+     ],
+     "upscalers": {
+      "dlss": [
+       "dlaa",
+       "quality",
+       "balanced",
+       "performance",
+       "ultraperformance"
+      ],
+      "fsr": [
+       "quality",
+       "balanced",
+       "performance",
+       "ultraperformance"
+      ],
+      "xess": []
+     },
+     "note": "DLSS on NVIDIA and AMD FSR (FSR 4 where AMD's SDK offers it, else FSR 3.1) on NVIDIA, AMD RDNA 2/3/4, and Intel GPUs; LARP_UPSCALER_SCALE sets the render scale"
+    },
+    "portwatch": {
+     "render_log": [
+      "DLSS: feature made.*?render=(?P<rw>\\d+)x(?P<rh>\\d+) output=(?P<ow>\\d+)x(?P<oh>\\d+)"
+     ]
+    },
+    "map": [
+     {
+      "setting": "console_profile",
+      "channel": "cli",
+      "key": "--console",
+      "values": {
+       "series-x": "series-x",
+       "series-s": "series-s"
+      }
+     },
+     {
+      "setting": "output_resolution",
+      "channel": "env",
+      "key": "LARP_RESOLUTION",
+      "values": {
+       "1920x1080": "1920x1080",
+       "2560x1440": "2560x1440",
+       "3840x2160": "3840x2160"
+      }
+     },
+     {
+      "setting": "upscaler",
+      "channel": "env",
+      "key": "LARP_UPSCALER",
+      "values": {
+       "dlss": "dlss",
+       "fsr": "fsr",
+       "title": "off"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "dlss"
+      },
+      "channel": "env",
+      "key": "LARP_UPSCALER_SCALE",
+      "values": {
+       "dlaa": "1",
+       "quality": "0.6667",
+       "balanced": "0.58",
+       "performance": "0.5",
+       "ultraperformance": "0.3333"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "fsr"
+      },
+      "channel": "env",
+      "key": "LARP_UPSCALER_SCALE",
+      "values": {
+       "quality": "0.6667",
+       "balanced": "0.58",
+       "performance": "0.5",
+       "ultraperformance": "0.3333"
+      }
+     },
+     {
+      "setting": "upscaler_mode",
+      "when": {
+       "upscaler": "title"
+      },
+      "channel": "none",
+      "value": ""
+     },
+     {
+      "setting": "framegen",
+      "channel": "env",
+      "key": "LARP_FRAME_GENERATION",
+      "values": {
+       "off": "off",
+       "2x": "2x",
+       "3x": "3x",
+       "4x": "4x"
+      }
+     },
+     {
+      "setting": "framegen_type",
+      "when": {
+       "framegen_type": "auto"
+      },
+      "channel": "none",
+      "value": ""
+     },
+     {
+      "setting": "framegen_type",
+      "when": {
+       "framegen_type": [
+        "dlss",
+        "fsr"
+       ]
+      },
+      "channel": "env",
+      "key": "LARP_FRAME_GENERATOR",
+      "values": {
+       "dlss": "dlss",
+       "fsr": "fsr"
+      }
+     },
+     {
+      "setting": "frame_cap_fps",
+      "channel": "env",
+      "key": "LARP_FRAME_RATE",
+      "values": {
+       "0": "1000",
+       "30": "30",
+       "40": "40",
+       "60": "60"
+      }
+     },
+     {
+      "setting": "window_mode",
+      "when": {
+       "window_mode": "windowed"
+      },
+      "channel": "none",
+      "value": ""
+     },
+     {
+      "setting": "ray_tracing",
+      "channel": "env",
+      "key": "LARP_HW_RT",
+      "values": {
+       "off": "0",
+       "hardware": "1"
+      }
+     }
+    ],
+    "constraint": [
+     {
+      "forbid": {
+       "upscaler": [
+        "none",
+        "xess"
+       ]
+      },
+      "message": "larp has no XeSS and no native picture without an upscaler (LARP_UPSCALER is off, dlss or fsr)"
+     },
+     {
+      "forbid": {
+       "upscaler_mode": [
+        "native",
+        "ultraquality"
+       ]
+      },
+      "message": "larp's upscaler modes are quality, balanced, performance and ultra performance (DLAA with DLSS)"
+     },
+     {
+      "forbid": {
+       "upscaler": "fsr",
+       "upscaler_mode": "dlaa"
+      },
+      "message": "no DLAA mode for larp's FSR"
+     },
+     {
+      "forbid": {
+       "framegen": [
+        "5x",
+        "6x"
+       ]
+      },
+      "message": "larp's frame generation goes to 4x"
+     },
+     {
+      "forbid": {
+       "framegen_type": "fsr4"
+      },
+      "message": "larp's frame generators are dlss and fsr"
+     },
+     {
+      "forbid": {
+       "framegen_type": "fsr",
+       "framegen": [
+        "3x",
+        "4x"
+       ]
+      },
+      "message": "larp's FSR frame generation makes one picture to each frame (2x)"
+     },
+     {
+      "when": {
+       "framegen": [
+        "2x",
+        "3x",
+        "4x"
+       ]
+      },
+      "require": {
+       "upscaler": [
+        "dlss",
+        "fsr"
+       ]
+      },
+      "message": "larp's frame generation needs DLSS or FSR upscaling"
+     },
+     {
+      "forbid": {
+       "window_mode": "borderless"
+      },
+      "message": "larp opens a window; borderless is only its Alt+Enter toggle"
+     },
+     {
+      "forbid": {
+       "ray_tracing": "software"
+      },
+      "message": "MiniVI v2.0's ray tracing is hardware DXR only (LARP_HW_RT=0|1)"
+     }
+    ],
+    "evidence": [
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
+      "note": "source read 2026-12-05 (tag v1c2a608-stock-original, 'Initial import of larp source (commit 1c2a608)', GPL-3.0-or-later, 'a modified version of VIctory'): apps/larp/src/main.rs (run <exe> --execute --console series-x|series-s --stream-budget, title args after --); larp-core config.rs:25-29 (LARP_CACHE_DIR, LARP_DATA_DIR, defaults %LOCALAPPDATA%\\larp); logging.rs:63-77 (tracing to stderr, LARP_LOG); larp-game settings.rs:192-315 and larp-hle settings.rs:147-195 (LARP_RESOLUTION, LARP_FRAME_RATE 1-1000, LARP_UPSCALER off|dlss|fsr, LARP_UPSCALER_SCALE 0.33-1, LARP_FRAME_GENERATION, LARP_FRAME_GENERATOR; the environment wins over data\\<title>\\settings.ini); gameinput/script.rs:1-23 (LARP_INPUT_SCRIPT); gameinput.rs:324-334 (input held at the menu); larp-gpu host.rs:12205-12210 (5 s line), dlss.rs:1161-1168 (DLSS: feature made), dlss.rs:672 (LARP_DLSS_PATH), ffx.rs:329 (LARP_FSR_PATH), pipeline/created.rs:54-60, blobs.rs, make.rs:808-905 (created-pipelines.bin queued at start, input held until made); larp-hle lifecycle.rs:173 (SC_CLOSE)"
+     },
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
+      "note": "release of 2026-12-05 read statically, never run (larp.exe sha256 CFB9F1CE9E95F89A83CA2546B9EEBD928FB03437DF6A2753F86376FA77EDFC47; its BUILD.txt names commit 57b0877 with 177 uncommitted files, not in the public repository): bin\\launch.ps1 clears LARP_*, sets LARP_CACHE_DIR, LARP_DATA_DIR, LARP_FRAME_RATE (30, 40 or 60), LARP_DLSS_PATH=bin\\dlss, LARP_FSR_PATH=bin\\fsr and runs larp.exe run <game exe> --execute [--console series-s] -- -skipToIIS; the 36 translator sources the exe embeds are byte-identical to this commit's, and every LARP_ switch in the exe is in this commit"
+     },
+     {
+      "repo": "github.com/gamingwithhomie/larp",
+      "commit": "0f03265ae8737cad7e2825d9c4ca9c166af70a11",
+      "note": "main after the release, read only for the shader heap (2026-12-05): apps/larp/src/nvprofile.rs:1-17 ('Ported from Darner'; driver setting 0x001ABC0F, 512 MiB by default, 1024 or 2048 MiB 'prevents 0x887A0005 ... Device Lost crashes'; the `larp nv-profile` command), apps/larp/src/advisor.rs:1-26 (a startup warning below 1024 MiB), docs/faq.md sections 5-6 (Profile Inspector steps: 0x40000000 = 1 GB for 8-10 GB cards, 0x80000000 = 2 GB for 12 GB and more, added for larp.exe, not victory.exe). Commit 85b5b41 (the build Bench is tested with) neither reads nor sets it"
+     },
+     {
+      "repo": "github.com/Orbmu2k/nvidiaProfileInspector",
+      "commit": "dfb8cf78496e8fbb2489cac62405728e84792990",
+      "note": "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
+     },
+     {
+      "repo": "github.com/Androtim/MiniVI",
+      "commit": "d7114b987ca91f3320c5861cbdba2754b0bcc008",
+      "note": "branch v2.0 read 2026-12-06 (GPL-3.0-or-later, larp-based rewrite keeping MiniVI.exe binary name): apps/larp/src/lib.rs (supports both `run <exe> --execute` and `play <exe>`), apps/larp/src/run.rs:199 (`LARP_HW_RT=0` disables DXR BVH builder; default enabled), apps/larp/src/play.rs (`minivi-play-` log prefix, DXGI VRAM auto-budgets for 6-12 GB cards), crates/larp-gpu (`LARP_CACHE_DIR`, `LARP_DATA_DIR`, `LARP_INPUT_SCRIPT`, AMD RDNA 2/3/4 support, disk PSO blob flush on exit), docs/asset-policy.md"
+     }
+    ],
+    "known_build": [
+     {
+      "sha256": "e38db5112e8a9071894b4fecd6d749730dc98de21622a5fe36bce99d6212c165",
+      "commit": "9edb5453f162a2b2ace9233857a95839c0b6a4a4",
+      "repo": "https://github.com/Androtim/MiniVI"
+     }
+    ]
+   }
+  },
   "leonida": {
    "version": "1.0.0",
    "status": "unverified",
@@ -9664,6 +10597,7 @@
       "is a locked build: it only plays": -6,
       "minivi-play-": 4,
       "VICTORY_NAN_SCRUB": 1,
+      "LARP_CACHE_DIR": -6,
       "VICTORY_BENCH_CSV": -3
      },
      "files_required": [
@@ -10041,452 +10975,6 @@
      }
     ]
    }
-  },
-  "larp": {
-   "version": "1.0.0",
-   "status": "unverified",
-   "title": "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages",
-   "file": "larp.toml",
-   "capabilities": {
-    "settings": [
-     "console_profile",
-     "output_resolution",
-     "upscaler",
-     "upscaler_mode",
-     "framegen",
-     "framegen_type",
-     "frame_cap_fps",
-     "window_mode"
-    ],
-    "key_file_input": null,
-    "live_settings": null,
-    "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
-    "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
-    "weather_pin": null,
-    "time_of_day": null,
-    "teleport": null,
-    "camera_path_player": null,
-    "frame_log": null,
-    "frame_log_summary": "stats-line-5s",
-    "graceful_close": "sc-close",
-    "effective_settings_readback": null,
-    "shader_compile_log": "stats-line-being-made",
-    "launch": true
-   },
-   "capability_lines": [
-    "settings controlled: console_profile, output_resolution, upscaler, upscaler_mode, framegen, framegen_type, frame_cap_fps, window_mode (others: SETTINGS_UNCONTROLLED)",
-    "per-frame log: no (Bench measures frame times from present events; without them, 5 s averages: APPROXIMATE_FRAME_TIMES)",
-    "camera pin: external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
-    "moving shots: no path player (CAMERA_PATH_UNAVAILABLE)",
-    "clock pin: external: the title's clock-pause flag (same map); unverified for larp",
-    "title-screen press: no key file",
-    "compile count: stats-line-being-made",
-    "settings read back: no"
-   ],
-   "save_env": "LARP_DATA_DIR",
-   "launchable": true,
-   "data": {
-    "schema": "gtavi-bench/layer-profile/1.0.0",
-    "id": "larp",
-    "version": "1.0.0",
-    "status": "unverified",
-    "title": "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages",
-    "prefix": "LARP",
-    "licence_of_layer": "GPL-3.0-or-later",
-    "detect": {
-     "exe_names": [
-      "larp.exe"
-     ],
-     "exe_dirs": [
-      "bin",
-      "target/release"
-     ],
-     "cargo_crates": [
-      "larp-gpu",
-      "larp-hle",
-      "larp-loader"
-     ],
-     "files": [
-      "apps/larp/src/run.rs",
-      ".larp-root"
-     ],
-     "text_markers": {
-      "README.md": "LARP_"
-     },
-     "priority": 2,
-     "exe_strings": {
-      "LARP_CACHE_DIR": 2,
-      "LARP_DATA_DIR": 2,
-      "LARP_INPUT_SCRIPT": 2,
-      "larp-image-": 2,
-      "LARP_UPSCALER_SCALE": 1
-     }
-    },
-    "save": {
-     "data_env": "LARP_DATA_DIR",
-     "layout": "victory-data"
-    },
-    "launch": {
-     "supported": true,
-     "argv": [
-      "{layer_exe}",
-      "run",
-      "{game_exe}",
-      "--execute"
-     ],
-     "argv_tail": [
-      "--",
-      "-skipToIIS"
-     ],
-     "cwd": "{run}",
-     "play_log": "stdout",
-     "scrub_env": [
-      "LARP_"
-     ],
-     "make_dirs": [
-      "{home}/localappdata"
-     ],
-     "read_only_env": [
-      "LARP_FSR_PATH"
-     ],
-     "nv_shader_heap_min_mb": 1024,
-     "pipelines_up_front": true,
-     "self_title_press": "LARP_INPUT_SCRIPT timed pad script: A on pad slot 0 every 5 s from 10 s to 240 s, every 10 s to 600 s, every 30 s to 1800 s after the start (as long as Bench waits for the world on a warm-up pass)",
-     "env": {
-      "LOCALAPPDATA": "{home}/localappdata",
-      "NO_COLOR": "1",
-      "LARP_LOG": "info",
-      "LARP_CACHE_DIR": "{cache}",
-      "LARP_DATA_DIR": "{save}",
-      "LARP_INPUT_SCRIPT": "{run}/input-script.txt",
-      "LARP_FSR_PATH": "{layer}\\fsr"
-     },
-     "write_file": [
-      {
-       "path": "{run}/input-script.txt",
-       "text": "# written by GTAVI-Bench: pad A on slot 0 until the title is passed (larp holds input while its pipeline queue drains)\n10s press A\n15s press A\n20s press A\n25s press A\n30s press A\n35s press A\n40s press A\n45s press A\n50s press A\n55s press A\n60s press A\n65s press A\n70s press A\n75s press A\n80s press A\n85s press A\n90s press A\n95s press A\n100s press A\n105s press A\n110s press A\n115s press A\n120s press A\n125s press A\n130s press A\n135s press A\n140s press A\n145s press A\n150s press A\n155s press A\n160s press A\n165s press A\n170s press A\n175s press A\n180s press A\n185s press A\n190s press A\n195s press A\n200s press A\n205s press A\n210s press A\n215s press A\n220s press A\n225s press A\n230s press A\n235s press A\n240s press A\n250s press A\n260s press A\n270s press A\n280s press A\n290s press A\n300s press A\n310s press A\n320s press A\n330s press A\n340s press A\n350s press A\n360s press A\n370s press A\n380s press A\n390s press A\n400s press A\n410s press A\n420s press A\n430s press A\n440s press A\n450s press A\n460s press A\n470s press A\n480s press A\n490s press A\n500s press A\n510s press A\n520s press A\n530s press A\n540s press A\n550s press A\n560s press A\n570s press A\n580s press A\n590s press A\n600s press A\n630s press A\n660s press A\n690s press A\n720s press A\n750s press A\n780s press A\n810s press A\n840s press A\n870s press A\n900s press A\n930s press A\n960s press A\n990s press A\n1020s press A\n1050s press A\n1080s press A\n1110s press A\n1140s press A\n1170s press A\n1200s press A\n1230s press A\n1260s press A\n1290s press A\n1320s press A\n1350s press A\n1380s press A\n1410s press A\n1440s press A\n1470s press A\n1500s press A\n1530s press A\n1560s press A\n1590s press A\n1620s press A\n1650s press A\n1680s press A\n1710s press A\n1740s press A\n1770s press A\n1800s press A\n"
-      }
-     ],
-     "runtime": {
-      "env": "LARP_DLSS_PATH",
-      "file": "nvngx_dlss.dll",
-      "search": [
-       "{parent_env}",
-       "{layer}/dlss",
-       "{layer}"
-      ],
-      "flag": "DLSS_UNAVAILABLE",
-      "wanted_when": [
-       {
-        "upscaler": "dlss"
-       },
-       {
-        "framegen": [
-         "2x",
-         "3x",
-         "4x"
-        ],
-        "framegen_type": [
-         "auto",
-         "dlss"
-        ]
-       }
-      ]
-     }
-    },
-    "title_press": {
-     "memory": true,
-     "after_log": "pipelines: every queued one is made, the title gets its input"
-    },
-    "capabilities": {
-     "settings": [
-      "console_profile",
-      "output_resolution",
-      "upscaler",
-      "upscaler_mode",
-      "framegen",
-      "framegen_type",
-      "frame_cap_fps",
-      "window_mode"
-     ],
-     "key_file_input": "",
-     "live_settings": "",
-     "camera_pin": "external: in-memory patch of the title's camera publish (camera map), title image (larp-image-*.dll) found by the map's bytes; unverified for larp",
-     "clock_pin": "external: the title's clock-pause flag (same map); unverified for larp",
-     "weather_pin": "",
-     "time_of_day": "",
-     "teleport": "",
-     "camera_path_player": "",
-     "frame_log": "",
-     "frame_log_summary": "stats-line-5s",
-     "graceful_close": "sc-close",
-     "effective_settings_readback": "",
-     "shader_compile_log": "stats-line-being-made"
-    },
-    "shader_cache": {
-     "kind": "victory-pipelines",
-     "pipelines_dir": "pipelines",
-     "book": "created-pipelines.bin",
-     "compiled_dir": "blobs",
-     "min_bytes": 1048576
-    },
-    "notes": {
-     "input": "no key file, so the tool cannot press A when it sees the title screen. Instead the tool writes a timed pad script (LARP_INPUT_SCRIPT: '<s>s press A' lines, pad slot 0) that presses A on a fixed schedule up to 30 minutes after the start, the longest Bench waits for the world (a warm-up pass: twice the 240 s window wait plus twice the 600 s world wait). larp gives the title pads at rest while it holds input for its pipeline queue (gameinput.rs held_at_menu: until the queue has been empty 3 s; a cold first start makes tens of thousands of pipelines), so presses in that time are dropped, not queued, and later ones pass the title. Presses after world entry are pad A in the world, before and during the shots (the camera and clock are pinned from outside). Unverified in game: the title may need presses at other moments, and A in the world is assumed harmless.",
-     "frame_rate": "LARP_FRAME_RATE sets the title's own frame-rate cap (video.frameRateLimit: the frame interval it asks for and the least step of its game clock); larp takes any whole number from 1 to 1000 from the variable (larp-hle settings.rs env()), its release launcher offers 30, 40 or 60. Presents use sync interval 0 with tearing allowed where the system offers it (larp-gpu host.rs TEARING), so there the cap is what holds the rate; where tearing is not offered the display's refresh holds them too. 'No cap' (frame_cap_fps = 0) is run at 1000, the highest larp takes (a 1 ms frame interval the title never reaches): 0 is refused by the variable, and unset leaves the cap the title's own settings hold (the sync-interval rate applies only while that cap is 0, which neither the variable nor settings.ini can set). Unverified in game: the title's clock and simulation above 60 frames a second",
-     "upscaler": "LARP_UPSCALER dlss or fsr with LARP_UPSCALER_SCALE (quality 0.6667, balanced 0.58, performance 0.5, ultra performance 0.3333, DLAA 1); 'title' is LARP_UPSCALER=off (the title's own upscaling at two thirds). No native mode without an upscaler",
-     "ray_tracing": "no switch: larp's ray tracing fields are untested and have no variable; left to the title (SETTINGS_UNCONTROLLED)",
-     "intro": "the tool passes -skipToIIS after `--` (argv_tail), as larp's release launcher does, to skip the intro video; unverified in game",
-     "shader_heap": "larp's authors advise 1024 MB (2048 MB on cards with 12 GB or more) against \"device lost\" crashes (0x887A0005) after some minutes of play",
-     "shader_heap_seen": "On a Bench run on 2026-12-06 with the heap at the driver's default and a cold cache, larp's private commit grew from 26 GB to 61 GB in about 3 minutes while it made the title's start-up pipelines, until Windows ran out of memory and larp stopped (cause unproven; Bench now stops a port before that happens)",
-     "shader_heap_tool": "with `larp nv-profile` on larp versions that have it (run once as administrator)",
-     "window": "windowed, fitted to the work area, the swap chain at the output size; borderless is only its Alt+Enter toggle",
-     "cache": "pipelines/created-pipelines.bin and pipelines/blobs/ are what makes a start fast; images/, shaders/ and dstorage/ are the other cache folders. No play-cache seeding (its own cache is the package's cache\\ folder)"
-    },
-    "upscaling": {
-     "vendors": [
-      "nvidia"
-     ],
-     "upscalers": {
-      "dlss": [
-       "dlaa",
-       "quality",
-       "balanced",
-       "performance",
-       "ultraperformance"
-      ],
-      "fsr": [
-       "quality",
-       "balanced",
-       "performance",
-       "ultraperformance"
-      ],
-      "xess": []
-     },
-     "note": "DLSS and AMD FSR (FSR 4 where AMD's SDK offers it, else FSR 3.1) in place of the title's own upscaler, chosen by LARP_UPSCALER; the render size is LARP_UPSCALER_SCALE, rounded to multiples of 16 (DLAA at 0.98 or more)"
-    },
-    "portwatch": {
-     "render_log": [
-      "DLSS: feature made.*?render=(?P<rw>\\d+)x(?P<rh>\\d+) output=(?P<ow>\\d+)x(?P<oh>\\d+)"
-     ]
-    },
-    "map": [
-     {
-      "setting": "console_profile",
-      "channel": "cli",
-      "key": "--console",
-      "values": {
-       "series-x": "series-x",
-       "series-s": "series-s"
-      }
-     },
-     {
-      "setting": "output_resolution",
-      "channel": "env",
-      "key": "LARP_RESOLUTION",
-      "values": {
-       "1920x1080": "1920x1080",
-       "2560x1440": "2560x1440",
-       "3840x2160": "3840x2160"
-      }
-     },
-     {
-      "setting": "upscaler",
-      "channel": "env",
-      "key": "LARP_UPSCALER",
-      "values": {
-       "dlss": "dlss",
-       "fsr": "fsr",
-       "title": "off"
-      }
-     },
-     {
-      "setting": "upscaler_mode",
-      "when": {
-       "upscaler": "dlss"
-      },
-      "channel": "env",
-      "key": "LARP_UPSCALER_SCALE",
-      "values": {
-       "dlaa": "1",
-       "quality": "0.6667",
-       "balanced": "0.58",
-       "performance": "0.5",
-       "ultraperformance": "0.3333"
-      }
-     },
-     {
-      "setting": "upscaler_mode",
-      "when": {
-       "upscaler": "fsr"
-      },
-      "channel": "env",
-      "key": "LARP_UPSCALER_SCALE",
-      "values": {
-       "quality": "0.6667",
-       "balanced": "0.58",
-       "performance": "0.5",
-       "ultraperformance": "0.3333"
-      }
-     },
-     {
-      "setting": "upscaler_mode",
-      "when": {
-       "upscaler": "title"
-      },
-      "channel": "none",
-      "value": ""
-     },
-     {
-      "setting": "framegen",
-      "channel": "env",
-      "key": "LARP_FRAME_GENERATION",
-      "values": {
-       "off": "off",
-       "2x": "2x",
-       "3x": "3x",
-       "4x": "4x"
-      }
-     },
-     {
-      "setting": "framegen_type",
-      "when": {
-       "framegen_type": "auto"
-      },
-      "channel": "none",
-      "value": ""
-     },
-     {
-      "setting": "framegen_type",
-      "when": {
-       "framegen_type": [
-        "dlss",
-        "fsr"
-       ]
-      },
-      "channel": "env",
-      "key": "LARP_FRAME_GENERATOR",
-      "values": {
-       "dlss": "dlss",
-       "fsr": "fsr"
-      }
-     },
-     {
-      "setting": "frame_cap_fps",
-      "channel": "env",
-      "key": "LARP_FRAME_RATE",
-      "values": {
-       "0": "1000",
-       "30": "30",
-       "40": "40",
-       "60": "60"
-      }
-     },
-     {
-      "setting": "window_mode",
-      "when": {
-       "window_mode": "windowed"
-      },
-      "channel": "none",
-      "value": ""
-     }
-    ],
-    "constraint": [
-     {
-      "forbid": {
-       "upscaler": [
-        "none",
-        "xess"
-       ]
-      },
-      "message": "larp has no XeSS and no native picture without an upscaler (LARP_UPSCALER is off, dlss or fsr)"
-     },
-     {
-      "forbid": {
-       "upscaler_mode": [
-        "native",
-        "ultraquality"
-       ]
-      },
-      "message": "larp's upscaler modes are quality, balanced, performance and ultra performance (DLAA with DLSS)"
-     },
-     {
-      "forbid": {
-       "upscaler": "fsr",
-       "upscaler_mode": "dlaa"
-      },
-      "message": "no DLAA mode for larp's FSR"
-     },
-     {
-      "forbid": {
-       "framegen": [
-        "5x",
-        "6x"
-       ]
-      },
-      "message": "larp's frame generation goes to 4x"
-     },
-     {
-      "forbid": {
-       "framegen_type": "fsr4"
-      },
-      "message": "larp's frame generators are dlss and fsr"
-     },
-     {
-      "forbid": {
-       "framegen_type": "fsr",
-       "framegen": [
-        "3x",
-        "4x"
-       ]
-      },
-      "message": "larp's FSR frame generation makes one picture to each frame (2x)"
-     },
-     {
-      "when": {
-       "framegen": [
-        "2x",
-        "3x",
-        "4x"
-       ]
-      },
-      "require": {
-       "upscaler": [
-        "dlss",
-        "fsr"
-       ]
-      },
-      "message": "larp's frame generation needs DLSS or FSR upscaling"
-     },
-     {
-      "forbid": {
-       "window_mode": "borderless"
-      },
-      "message": "larp opens a window; borderless is only its Alt+Enter toggle"
-     }
-    ],
-    "evidence": [
-     {
-      "repo": "github.com/gamingwithhomie/larp",
-      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
-      "note": "source read 2026-12-05 (tag v1c2a608-stock-original, 'Initial import of larp source (commit 1c2a608)', GPL-3.0-or-later, 'a modified version of VIctory'): apps/larp/src/main.rs (run <exe> --execute --console series-x|series-s --stream-budget, title args after --); larp-core config.rs:25-29 (LARP_CACHE_DIR, LARP_DATA_DIR, defaults %LOCALAPPDATA%\\larp); logging.rs:63-77 (tracing to stderr, LARP_LOG); larp-game settings.rs:192-315 and larp-hle settings.rs:147-195 (LARP_RESOLUTION, LARP_FRAME_RATE 1-1000, LARP_UPSCALER off|dlss|fsr, LARP_UPSCALER_SCALE 0.33-1, LARP_FRAME_GENERATION, LARP_FRAME_GENERATOR; the environment wins over data\\<title>\\settings.ini); gameinput/script.rs:1-23 (LARP_INPUT_SCRIPT); gameinput.rs:324-334 (input held at the menu); larp-gpu host.rs:12205-12210 (5 s line), dlss.rs:1161-1168 (DLSS: feature made), dlss.rs:672 (LARP_DLSS_PATH), ffx.rs:329 (LARP_FSR_PATH), pipeline/created.rs:54-60, blobs.rs, make.rs:808-905 (created-pipelines.bin queued at start, input held until made); larp-hle lifecycle.rs:173 (SC_CLOSE)"
-     },
-     {
-      "repo": "github.com/gamingwithhomie/larp",
-      "commit": "85b5b41a99d7685823ce43854b5f524f3109f536",
-      "note": "release of 2026-12-05 read statically, never run (larp.exe sha256 CFB9F1CE9E95F89A83CA2546B9EEBD928FB03437DF6A2753F86376FA77EDFC47; its BUILD.txt names commit 57b0877 with 177 uncommitted files, not in the public repository): bin\\launch.ps1 clears LARP_*, sets LARP_CACHE_DIR, LARP_DATA_DIR, LARP_FRAME_RATE (30, 40 or 60), LARP_DLSS_PATH=bin\\dlss, LARP_FSR_PATH=bin\\fsr and runs larp.exe run <game exe> --execute [--console series-s] -- -skipToIIS; the 36 translator sources the exe embeds are byte-identical to this commit's, and every LARP_ switch in the exe is in this commit"
-     },
-     {
-      "repo": "github.com/gamingwithhomie/larp",
-      "commit": "0f03265ae8737cad7e2825d9c4ca9c166af70a11",
-      "note": "main after the release, read only for the shader heap (2026-12-05): apps/larp/src/nvprofile.rs:1-17 ('Ported from Darner'; driver setting 0x001ABC0F, 512 MiB by default, 1024 or 2048 MiB 'prevents 0x887A0005 ... Device Lost crashes'; the `larp nv-profile` command), apps/larp/src/advisor.rs:1-26 (a startup warning below 1024 MiB), docs/faq.md sections 5-6 (Profile Inspector steps: 0x40000000 = 1 GB for 8-10 GB cards, 0x80000000 = 2 GB for 12 GB and more, added for larp.exe, not victory.exe). Commit 85b5b41 (the build Bench is tested with) neither reads nor sets it"
-     },
-     {
-      "repo": "github.com/Orbmu2k/nvidiaProfileInspector",
-      "commit": "dfb8cf78496e8fbb2489cac62405728e84792990",
-      "note": "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
-     }
-    ]
-   }
   }
  },
  "mapping": {
@@ -10510,6 +10998,66 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "portwatch+none@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "portwatch+none@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "portwatch+none@leonida": {
    "channels": {
@@ -11309,6 +11857,66 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "portwatch+s@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "portwatch+s@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "portwatch+s@leonida": {
    "channels": {
@@ -12113,6 +12721,68 @@
     "window_mode"
    ]
   },
+  "portwatch+fg@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "portwatch+fg@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": []
+  },
   "portwatch+fg@leonida": {
    "channels": {
     "menu": {},
@@ -12907,6 +13577,70 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "portwatch+rt@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "portwatch+rt@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "1"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "ray_tracing": "env:LARP_HW_RT=1"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": []
   },
   "portwatch+rt@leonida": {
    "channels": {
@@ -13766,6 +14500,66 @@
     "window_mode"
    ]
   },
+  "series-s+none@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-s+none@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
+  },
   "series-s+none@leonida": {
    "channels": {
     "menu": {},
@@ -14568,6 +15362,66 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-s+s@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-s+s@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "series-s+s@leonida": {
    "channels": {
@@ -15372,6 +16226,68 @@
     "window_mode"
    ]
   },
+  "series-s+fg@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-s+fg@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": []
+  },
   "series-s+fg@leonida": {
    "channels": {
     "menu": {},
@@ -16170,6 +17086,70 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-s+rt@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-s+rt@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "1"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "ray_tracing": "env:LARP_HW_RT=1"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": []
   },
   "series-s+rt@leonida": {
    "channels": {
@@ -17033,6 +18013,66 @@
     "window_mode"
    ]
   },
+  "series-x-4k-dlaa+none@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-4k-dlaa+none@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
+  },
   "series-x-4k-dlaa+none@leonida": {
    "channels": {
     "menu": {},
@@ -17836,6 +18876,66 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-4k-dlaa+s@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-4k-dlaa+s@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "series-x-4k-dlaa+s@leonida": {
    "channels": {
@@ -18645,6 +19745,68 @@
     "window_mode"
    ]
   },
+  "series-x-4k-dlaa+fg@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-4k-dlaa+fg@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": []
+  },
   "series-x-4k-dlaa+fg@leonida": {
    "channels": {
     "menu": {},
@@ -19439,6 +20601,70 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-4k-dlaa+rt@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-4k-dlaa+rt@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "3840x2160",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "1"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "ray_tracing": "env:LARP_HW_RT=1"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": []
   },
   "series-x-4k-dlaa+rt@leonida": {
    "channels": {
@@ -20298,6 +21524,66 @@
     "window_mode"
    ]
   },
+  "series-x-default+none@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-default+none@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
+  },
   "series-x-default+none@leonida": {
    "channels": {
     "menu": {},
@@ -21096,6 +22382,66 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-default+s@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-default+s@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "series-x-default+s@leonida": {
    "channels": {
@@ -21900,6 +23246,68 @@
     "window_mode"
    ]
   },
+  "series-x-default+fg@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-default+fg@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_RATE": "60",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": []
+  },
   "series-x-default+fg@leonida": {
    "channels": {
     "menu": {},
@@ -22694,6 +24102,70 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-default+rt@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-default+rt@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "off",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "1"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=off",
+    "framegen_type": "none",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "ray_tracing": "env:LARP_HW_RT=1"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": []
   },
   "series-x-default+rt@leonida": {
    "channels": {
@@ -23553,6 +25025,68 @@
     "window_mode"
    ]
   },
+  "series-x-fg2x+none@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-fg2x+none@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
+  },
   "series-x-fg2x+none@leonida": {
    "channels": {
     "menu": {},
@@ -24355,6 +25889,68 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-fg2x+s@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none"
+   },
+   "unsupported": [],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-fg2x+s@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "1920x1080",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "0.6667",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-s"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-s",
+    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [],
+   "uncontrolled": []
   },
   "series-x-fg2x+s@leonida": {
    "channels": {
@@ -25163,6 +26759,70 @@
     "window_mode"
    ]
   },
+  "series-x-fg2x+fg@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "60"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-fg2x+fg@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "off",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "60",
+     "LARP_HW_RT": "0"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=off",
+    "upscaler_mode": "none",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
+    "window_mode": "none",
+    "ray_tracing": "env:LARP_HW_RT=0"
+   },
+   "unsupported": [
+    "larp's frame generation needs DLSS or FSR upscaling"
+   ],
+   "uncontrolled": []
+  },
   "series-x-fg2x+fg@leonida": {
    "channels": {
     "menu": {},
@@ -25957,6 +27617,72 @@
     "frame_cap_fps",
     "window_mode"
    ]
+  },
+  "series-x-fg2x+rt@larp": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": [
+    "ray_tracing"
+   ]
+  },
+  "series-x-fg2x+rt@minivi-v2": {
+   "channels": {
+    "menu": {},
+    "set": {},
+    "env": {
+     "LARP_RESOLUTION": "2560x1440",
+     "LARP_UPSCALER": "dlss",
+     "LARP_UPSCALER_SCALE": "1",
+     "LARP_FRAME_GENERATION": "2x",
+     "LARP_FRAME_GENERATOR": "dlss",
+     "LARP_FRAME_RATE": "1000",
+     "LARP_HW_RT": "1"
+    },
+    "cli": {
+     "--console": "series-x"
+    }
+   },
+   "applied": {
+    "console_profile": "cli:--console=series-x",
+    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
+    "upscaler": "env:LARP_UPSCALER=dlss",
+    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
+    "framegen": "env:LARP_FRAME_GENERATION=2x",
+    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
+    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
+    "ray_tracing": "env:LARP_HW_RT=1"
+   },
+   "unsupported": [
+    "larp opens a window; borderless is only its Alt+Enter toggle",
+    "window_mode=borderless: no mapping rule matched"
+   ],
+   "uncontrolled": []
   },
   "series-x-fg2x+rt@leonida": {
    "channels": {
@@ -26796,625 +28522,6 @@
    },
    "unsupported": [],
    "uncontrolled": []
-  },
-  "portwatch+none@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "portwatch+s@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "portwatch+fg@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "off",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_RATE": "60"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=off",
-    "upscaler_mode": "none",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
-    "window_mode": "none"
-   },
-   "unsupported": [
-    "larp's frame generation needs DLSS or FSR upscaling"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "portwatch+rt@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
-   },
-   "unsupported": [
-    "larp opens a window; borderless is only its Alt+Enter toggle",
-    "window_mode=borderless: no mapping rule matched"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-s+none@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-s+s@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-s+fg@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "off",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_RATE": "60"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=off",
-    "upscaler_mode": "none",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
-    "window_mode": "none"
-   },
-   "unsupported": [
-    "larp's frame generation needs DLSS or FSR upscaling"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-s+rt@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
-   },
-   "unsupported": [
-    "larp opens a window; borderless is only its Alt+Enter toggle",
-    "window_mode=borderless: no mapping rule matched"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-4k-dlaa+none@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-4k-dlaa+s@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-4k-dlaa+fg@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "off",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_RATE": "60"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=off",
-    "upscaler_mode": "none",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
-    "window_mode": "none"
-   },
-   "unsupported": [
-    "larp's frame generation needs DLSS or FSR upscaling"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-4k-dlaa+rt@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "3840x2160",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=3840x2160",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
-   },
-   "unsupported": [
-    "larp opens a window; borderless is only its Alt+Enter toggle",
-    "window_mode=borderless: no mapping rule matched"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-default+none@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-default+s@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-default+fg@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "off",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_RATE": "60"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=off",
-    "upscaler_mode": "none",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
-    "window_mode": "none"
-   },
-   "unsupported": [
-    "larp's frame generation needs DLSS or FSR upscaling"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-default+rt@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "off",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=off",
-    "framegen_type": "none",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
-   },
-   "unsupported": [
-    "larp opens a window; borderless is only its Alt+Enter toggle",
-    "window_mode=borderless: no mapping rule matched"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-fg2x+none@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_GENERATOR": "dlss",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-fg2x+s@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "1920x1080",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "0.6667",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_GENERATOR": "dlss",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-s"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-s",
-    "output_resolution": "env:LARP_RESOLUTION=1920x1080",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=0.6667",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000",
-    "window_mode": "none"
-   },
-   "unsupported": [],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-fg2x+fg@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "off",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_GENERATOR": "dlss",
-     "LARP_FRAME_RATE": "60"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=off",
-    "upscaler_mode": "none",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=60",
-    "window_mode": "none"
-   },
-   "unsupported": [
-    "larp's frame generation needs DLSS or FSR upscaling"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
-  },
-  "series-x-fg2x+rt@larp": {
-   "channels": {
-    "menu": {},
-    "set": {},
-    "env": {
-     "LARP_RESOLUTION": "2560x1440",
-     "LARP_UPSCALER": "dlss",
-     "LARP_UPSCALER_SCALE": "1",
-     "LARP_FRAME_GENERATION": "2x",
-     "LARP_FRAME_GENERATOR": "dlss",
-     "LARP_FRAME_RATE": "1000"
-    },
-    "cli": {
-     "--console": "series-x"
-    }
-   },
-   "applied": {
-    "console_profile": "cli:--console=series-x",
-    "output_resolution": "env:LARP_RESOLUTION=2560x1440",
-    "upscaler": "env:LARP_UPSCALER=dlss",
-    "upscaler_mode": "env:LARP_UPSCALER_SCALE=1",
-    "framegen": "env:LARP_FRAME_GENERATION=2x",
-    "framegen_type": "env:LARP_FRAME_GENERATOR=dlss",
-    "frame_cap_fps": "env:LARP_FRAME_RATE=1000"
-   },
-   "unsupported": [
-    "larp opens a window; borderless is only its Alt+Enter toggle",
-    "window_mode=borderless: no mapping rule matched"
-   ],
-   "uncontrolled": [
-    "ray_tracing"
-   ]
   }
  },
  "resolve": {
@@ -31409,6 +32516,7 @@
   "longroad",
   "midrange-lab",
   "minivi",
+  "minivi-v2",
   "nova",
   "openscarlett",
   "percyscarlett",

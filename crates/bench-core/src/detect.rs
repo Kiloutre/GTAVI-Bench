@@ -1163,6 +1163,11 @@ mod release_tests {
             game_exe: "G/game.exe", run_dir: "R", cache_dir: "C", save_dir: Some("S"), home_dir: Some("H") }, None);
         // 1.0.19: `-- -skipToIIS` after the mapped switches (none here), as larp's release launcher passes it
         assert_eq!(plan.argv, vec!["C:/Users/Alex/larp/bin/larp.exe", "run", "G/game.exe", "--execute", "--", "-skipToIIS"]);
+        // MiniVI v2.0 (larp-based MiniVI.exe): matches minivi-v2 rather than v1 minivi (victory.toml)
+        let mv2: &[&str] = &["minivi-play-", "LARP_CACHE_DIR", "LARP_DATA_DIR", "LARP_INPUT_SCRIPT", "LARP_HW_RT", "larp-image-", "LARP_UPSCALER_SCALE"];
+        let dmv2 = det(&clues("C:/r/mv2", &[("MiniVI.exe", mv2, &["LARP"])], Some("MiniVI.exe")));
+        assert_eq!((dmv2.profile.id.as_str(), dmv2.profile.status.as_str()), ("minivi-v2", "unverified"));
+        assert!(dmv2.profile.launchable() && dmv2.profile.cap("settings").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|k| k.as_str() == Some("ray_tracing"))));
         // `{layer}` with backslashes only on Windows: LoadLibraryExW joins it (LOAD_WITH_ALTERED_SEARCH_PATH)
         let fsr = if cfg!(windows) { r"C:\Users\Alex\larp\bin\fsr" } else { "C:/Users/Alex/larp/bin\\fsr" };
         assert_eq!(plan.env["LARP_FSR_PATH"], fsr);

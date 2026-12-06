@@ -355,3 +355,49 @@ note = "main after the release, read only for the shader heap (2026-12-05): apps
 repo = "github.com/Orbmu2k/nvidiaProfileInspector"
 commit = "dfb8cf78496e8fbb2489cac62405728e84792990"
 note = "nvidiaProfileInspector/CustomSettingNames.xml:12775-12799: 0x001ABC0F 'Experimental - The amount of VA space in bytes reserved for the shader heap', DEFAULT_DX11 0x10000000 (256 MB), DEFAULT_DX12 0x20000000 (512 MB), values 0x40000000 and 0x80000000"
+
+[[variant]]                     # stock larp (CNF)
+id = "larp"
+status = "unverified"
+title = "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages"
+
+[[variant]]                     # MiniVI v2.0: larp-based MiniVI.exe with LARP_HW_RT and multi-vendor AMD/NVIDIA support
+id = "minivi-v2"
+status = "unverified"
+title = "MiniVI v2.0 (larp-based, MiniVI.exe): run --execute, LARP_* + LARP_HW_RT, timed pad script"
+[variant.detect]
+exe_names = ["MiniVI.exe"]
+files = ["apps/larp/src/play.rs", "docs/asset-policy.md"]
+files_required = ["apps/larp/src/play.rs", "docs/asset-policy.md"]
+text_markers = { "README.md" = "MiniVI" }
+priority = 7
+exe_strings_required = ["minivi-play-", "LARP_CACHE_DIR"]
+[variant.detect.exe_strings]
+"minivi-play-" = 4              # MiniVI's play log filename prefix (apps/larp/src/play.rs)
+"LARP_HW_RT" = 2                # explicit DXR toggle (apps/larp/src/run.rs:199)
+[variant.capabilities]
+settings = ["console_profile", "output_resolution", "upscaler", "upscaler_mode", "framegen",
+            "framegen_type", "frame_cap_fps", "ray_tracing", "window_mode"]
+[variant.notes]
+ray_tracing = "LARP_HW_RT=0 disables DXR hardware ray tracing (apps/larp/src/run.rs:199); LARP_HW_RT=1 (default) enables DXR hardware ray tracing"
+[variant.upscaling]
+vendors = ["nvidia", "amd", "intel"]
+upscalers = { dlss = ["dlaa", "quality", "balanced", "performance", "ultraperformance"], fsr = ["quality", "balanced", "performance", "ultraperformance"], xess = [] }
+note = "DLSS on NVIDIA and AMD FSR (FSR 4 where AMD's SDK offers it, else FSR 3.1) on NVIDIA, AMD RDNA 2/3/4, and Intel GPUs; LARP_UPSCALER_SCALE sets the render scale"
+[[variant.map]]
+setting = "ray_tracing"
+channel = "env"
+key = "{P}_HW_RT"
+values = { off = "0", hardware = "1" }
+[[variant.constraint]]
+forbid = { ray_tracing = "software" }
+message = "MiniVI v2.0's ray tracing is hardware DXR only (LARP_HW_RT=0|1)"
+[[variant.evidence]]
+repo = "github.com/Androtim/MiniVI"
+commit = "d7114b987ca91f3320c5861cbdba2754b0bcc008"
+note = "branch v2.0 read 2026-12-06 (GPL-3.0-or-later, larp-based rewrite keeping MiniVI.exe binary name): apps/larp/src/lib.rs (supports both `run <exe> --execute` and `play <exe>`), apps/larp/src/run.rs:199 (`LARP_HW_RT=0` disables DXR BVH builder; default enabled), apps/larp/src/play.rs (`minivi-play-` log prefix, DXGI VRAM auto-budgets for 6-12 GB cards), crates/larp-gpu (`LARP_CACHE_DIR`, `LARP_DATA_DIR`, `LARP_INPUT_SCRIPT`, AMD RDNA 2/3/4 support, disk PSO blob flush on exit), docs/asset-policy.md"
+[[variant.known_build]]         # prerelease v2026.12.06.03-test.3 (GitHub release asset digest)
+sha256 = "e38db5112e8a9071894b4fecd6d749730dc98de21622a5fe36bce99d6212c165"
+commit = "9edb5453f162a2b2ace9233857a95839c0b6a4a4"
+repo = "https://github.com/Androtim/MiniVI"
+

@@ -41,7 +41,7 @@ def test_everything_loads():
                              "blackbebe", "leonida", "jaxe", "generic", "unknown", "vesper", "leila", "victory-bogdy",
                              "nova", "openscarlett", "fitgirl", "hitman-v7", "revictory", "victory-xmem",
                              "victory-fsr4k", "victory-xess", "victory-intel", "victory-locked", "minivi", "jaxe-amd", "razda4a-xen",
-                             "percyscarlett", "midrange-lab", "arc-b580-notes", "larp"}
+                             "percyscarlett", "midrange-lab", "arc-b580-notes", "larp", "minivi-v2"}
     assert "_template" not in profiles and "template" not in profiles
 
 
@@ -281,6 +281,18 @@ def test_larp_maps_every_preset_and_flags_what_it_cannot_set():
     # only the program-files folder is exempt from the plan's "user's own layer data" check: never a data folder
     assert p.data["launch"]["read_only_env"] == ["LARP_FSR_PATH"]
     assert p.data["launch"]["env"]["LARP_FSR_PATH"].startswith("{layer}")
+
+
+def test_minivi_v2_maps_ray_tracing_and_multi_vendor():
+    p = get_profile("minivi-v2")
+    pw = map_settings(p, resolve(load_preset("portwatch")).settings)
+    assert pw.unsupported == [] and pw.uncontrolled == []
+    assert pw.channels["env"]["LARP_HW_RT"] == "0"
+    rt = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "hardware"}).settings)
+    assert rt.unsupported == [] and rt.channels["env"]["LARP_HW_RT"] == "1"
+    sw = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "software"}).settings)
+    assert any("hardware DXR only" in u for u in sw.unsupported)
+    assert set(p.data["upscaling"]["vendors"]) == {"nvidia", "amd", "intel"}
 
 @pytest.mark.parametrize("name", ["benchmark-save-v1.0", "first"])
 def test_bundled_save_matches_its_hash_list(name):
