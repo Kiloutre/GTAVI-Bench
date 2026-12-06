@@ -23,6 +23,12 @@ Verified in game on 1.0.23 (unchanged here): a larp run stopped by the commit gu
 - **The second-start warning says "ended in a crash N s after its window opened"**, a time from the window to the crash as recorded; when the port's log has the fault line, the time is that line's own ("about N s after its window opened by its log's own time"), not the process exit (32 s on HITMAN-V7).
 - Removed: the before-Run warning that a port presses A on the title screen itself.
 - **`[prewarm] seed = false`** in config.toml turns off seeding a cache that is not warm from another GTAVI-Bench cache (the cache root's other folders, the cache registry, `seed_from`); default true. The plan line that offers such a seed names the key. `play_seed` (your own play cache) is unchanged.
+- **larp: the profile follows larp after 2026-12-06 (upstream `459db13`) and keeps the older builds** (85b5b41, the 2026-12-05 release). Status stays unverified; not run in game on a new larp build.
+  - The shader cache is counted in both layouts: `pipelines\blobs\` (old) and `pipelines\blobs-windows-v1-<card>-<driver>-<plain|pix>\` (new), every matching folder, files at any depth. `[shader_cache] compiled_dir` now takes a name, a `*` pattern or a list.
+  - Bench sets `LARP_NO_MODS=1`, `LARP_NO_ADVISOR=1`, `LARP_LANGUAGE=en` and `LARP_SKIP_INTRO=1` (older builds ignore them).
+  - The processor share for larp's start-up pipeline workers: `LARP_PRELOAD_THREADS` = half the logical processors, like the other ports' preload switches (larp's own default is 3/4). `LARP_PRELOAD` (a whole-list pass before the game) is never set.
+  - **New before-Run warning `NV_DRIVER_STALL`** (a warning, never a refusal): a larp build without the fix for NVIDIA 616 to 620 (one shader that never finishes compiling, so larp holds input on its title) on a PC with such a driver. Found by the build's executable lacking the fixed builds' `LARP_NVIDIA_SHADOW_REPLACE`; the driver is read from Windows, nothing is changed. Profile table `[launch.nv_driver_stall]`.
+  - The profile's notes no longer name a ray-tracing switch (`LARP_HW_RT` does not exist upstream).
 
 ## [1.0.24] - 2026-12-06
 

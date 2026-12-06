@@ -189,6 +189,11 @@ file = "nvngx_dlss.dll"
 search = ["{parent_env}", "{layer}/dlss", "{layer}"]
 flag = "DLSS_UNAVAILABLE"
 wanted_when = [{ upscaler = "dlss" }, { framegen = ["2x", "3x", "4x"], framegen_type = ["auto", "dlss"] }]
+[launch.nv_driver_stall]        # 1.0.25: before Run, a warning only (never a refusal): NVIDIA 616.64's shader compiler never finishes larp's replacement shader 191ecaed66eea3b1, the pipeline stays "being made" and larp holds input on its title; fixed upstream on 2026-12-06 (PR #452, 3df7496), whose builds carry the switch name below
+lacks_exe_string = "LARP_NVIDIA_SHADOW_REPLACE"
+driver_from = "616.00"
+driver_to = "620.99"
+text = "This larp build can stall forever on its title screen with NVIDIA driver 616 to 620 (one shader never finishes compiling). Update larp (fixed upstream on 2026-12-06, after v1.1.6)."
 
 [title_press]                   # Bench's own press (docs/DESIGN.md, "Bench's own title press"): A written into the title's pad field in larp's process, used only when the camera map has a measured title_press entry (none yet: until then nothing changes, the timed pad script above presses). The pad script stays written either way: it is the fallback
 memory = true

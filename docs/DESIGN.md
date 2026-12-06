@@ -281,6 +281,12 @@ windowed, and as evidence a 3840x2160 screenshot in the world with the fps shown
   warning `NV_SHADER_HEAP_DEFAULT` with the value, where it comes from and how to set it; a warn
   flag, never a refusal. Every run of such a profile records an `nv-shader-heap` event, and "not
   checked" with the reason when there is no NVIDIA card or the driver can't be read.
+- **A port build known to stall with this NVIDIA driver** (1.0.25, `[launch.nv_driver_stall]`:
+  `lacks_exe_string`, `driver_from`, `driver_to`, `text`): when the port's executable lacks the
+  fixed builds' string and an NVIDIA card's driver (Windows' DriverVersion, last five digits as
+  NVIDIA's number) lies in the range, the launcher shows the profile's text as warning
+  `NV_DRIVER_STALL` before Run, with the driver found. Never a refusal; nothing is changed. larp:
+  builds before 2026-12-06 (no `LARP_NVIDIA_SHADOW_REPLACE`) on 616.00 to 620.99.
 - **Closest PortWatch** (owner, 2026-12-04: "allow those builds to run the closest possible setting
   to portwatch when the exact portwatch isn't available ... serve a warning and mention which
   setting doesn't match"; `portwatch::plan`). When the checks above would refuse a port, the run

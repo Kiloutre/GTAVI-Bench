@@ -509,6 +509,46 @@ pub(crate) fn nv_heap_check(profile: &layers::Profile, exe_path: &str, nvidia: b
     (Some(json!({"code": NV_SHADER_HEAP_DEFAULT, "text": text, "mb": mb, "min_mb": min_mb, "source": source})), Some(event))
 }
 
+/// 1.0.25: a port build known to stall with some NVIDIA drivers (`[launch.nv_driver_stall]`; larp
+/// before 2026-12-06 with 616 to 620: one shader never finishes compiling). A warning before Run
+/// when the executable lacks the fixed builds' string (`lacks_exe_string`; unreadable: no warning)
+/// and an NVIDIA driver (`drivers`: the registry's DriverVersion of each NVIDIA card) lies in
+/// `driver_from..=driver_to`. Never a refusal.
+pub const NV_DRIVER_STALL: &str = "NV_DRIVER_STALL";
+pub(crate) fn nv_driver_stall_check(profile: &layers::Profile, drivers: &[String], has_string: &dyn Fn(&str) -> Option<bool>) -> Option<Value> {
+    let t = profile.data.pointer("/launch/nv_driver_stall")?;
+    let hundredths = |s: &str| -> Option<u32> {
+        let (a, b) = s.trim().split_once('.')?;
+        Some(a.parse::<u32>().ok()? * 100 + b.parse::<u32>().ok()?)
+    };
+    let from = hundredths(t.get("driver_from")?.as_str()?)?;
+    let to = hundredths(t.get("driver_to")?.as_str()?)?;
+    let hit = drivers.iter().filter_map(|d| nvidia_driver_version(d)).find(|v| (from..=to).contains(v))?;
+    if let Some(s) = t.get("lacks_exe_string").and_then(|v| v.as_str()) {
+        if has_string(s) != Some(false) {
+            return None;
+        }
+    }
+    let text = t.get("text").and_then(|v| v.as_str())?;
+    let driver = format!("{}.{:02}", hit / 100, hit % 100);
+    Some(json!({"code": NV_DRIVER_STALL, "text": format!("{} This PC has NVIDIA driver {driver}; the run goes ahead.", end_sentence(text)),
+                "driver": driver}))
+}
+
+/// NVIDIA's own driver number in hundredths from Windows' DriverVersion ("32.0.16.1664" -> 61664,
+/// i.e. 616.64: the last five digits of the last two fields).
+pub(crate) fn nvidia_driver_version(reg: &str) -> Option<u32> {
+    let parts: Vec<&str> = reg.trim().split('.').collect();
+    if parts.len() < 2 || parts.iter().any(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let tail = format!("{}{:0>4}", parts[parts.len() - 2], parts[parts.len() - 1]);
+    if tail.len() < 5 {
+        return None;
+    }
+    tail[tail.len() - 5..].parse().ok()
+}
+
 /// A run measured on shaders that are not warm (Run anyway), known before the launch. None when
 /// the cache is warm, when the run warms it (Warm shaders and run, Warm up shaders), or when Run
 /// first copies the shaders from the owner's play cache (`play_copy`: the copy decides).
@@ -673,6 +713,12 @@ pub(crate) fn plan_run(svc: &RealService, layer: &Path, game: &Path, need_game: 
     let (heap_warning, heap_event) = nv_heap_check(&profile, &exe_path, nvidia, &bench_win::nvdrs::shader_heap);
     warnings.extend(heap_warning);
     start_events.extend(heap_event);
+    // 1.0.25: a port build known to stall with this NVIDIA driver (read only; larp before 2026-12-06)
+    if nvidia && profile.data.pointer("/launch/nv_driver_stall").is_some() {
+        let drivers: Vec<String> = bench_win::sysinfo::gpus().into_iter().filter(|g| g.model.to_ascii_lowercase().contains("nvidia"))
+            .filter_map(|g| g.driver_version).collect();
+        warnings.extend(nv_driver_stall_check(&profile, &drivers, &|s| bench_win::shadercache::exe_contains(&layer_exe, s)));
+    }
     Ok(RunPlan { det, profile, layer_exe, game_exe, preset, resolved, pw_plan, camera_map, warnings, blocker, blocker_code, start_events })
 }
 
@@ -7420,6 +7466,37 @@ mod plan_tests {
         let mut other = larp.clone();
         other.data["launch"].as_object_mut().unwrap().remove("nv_shader_heap_min_mb");
         assert_eq!(nv_heap_check(&other, r"C:\Users\Alex\v\victory.exe", true, &read(None, HeapSource::Unset)), (None, None));
+    }
+
+    #[test]
+    fn a_larp_build_without_the_616_fix_is_warned_on_nvidia_616_to_620_and_never_refused() {
+        assert_eq!(nvidia_driver_version("32.0.16.1664"), Some(61664));
+        assert_eq!(nvidia_driver_version("32.0.15.6614"), Some(56614));
+        assert_eq!(nvidia_driver_version("32.0.16.2099"), Some(62099));
+        assert_eq!(nvidia_driver_version("31.0.101.5186"), Some(15186));
+        assert_eq!(nvidia_driver_version("bad"), None);
+        let larp = profile("larp");
+        let d = |v: &str| vec![v.to_string()];
+        let old = |s: &str| { assert_eq!(s, "LARP_NVIDIA_SHADOW_REPLACE"); Some(false) };
+        // an old build (85b5b41, the 2026-12-05 release) on 616.64 (this PC): warned, with the driver
+        let w = nv_driver_stall_check(&larp, &d("32.0.16.1664"), &old).expect("warned");
+        assert_eq!(w["code"], NV_DRIVER_STALL);
+        let t = vstr(&w["text"]);
+        for part in ["This larp build can stall forever on its title screen with NVIDIA driver 616 to 620", "Update larp (fixed upstream on 2026-12-06, after v1.1.6)",
+                     "NVIDIA driver 616.64", "the run goes ahead"] {
+            assert!(t.contains(part), "{part}: {t}");
+        }
+        assert_eq!(nv_driver_stall_check(&larp, &d("32.0.16.2099"), &old).unwrap()["driver"], "620.99");
+        // a fixed build (459db13 and later), another driver, an unreadable exe, no NVIDIA driver: nothing
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.1664"), &|_| Some(true)).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.1664"), &|_| None).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.15.6614"), &old).is_none());
+        assert!(nv_driver_stall_check(&larp, &d("32.0.16.2100"), &old).is_none());
+        assert!(nv_driver_stall_check(&larp, &[], &old).is_none());
+        // a profile without the table is never checked
+        assert!(nv_driver_stall_check(&profile("victory"), &d("32.0.16.1664"), &old).is_none());
+        // a warning, never a refusal: not one of the run's blocker codes
+        assert!(![CAMERA_NOT_PINNED, OWNER_DATA_NAMED].contains(&NV_DRIVER_STALL));
     }
 
     /// larp has no key file: its own timed pad script presses A, and larp drops (does not queue)
