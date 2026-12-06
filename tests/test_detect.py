@@ -269,6 +269,13 @@ def test_larp_release_is_its_own_profile_with_its_pad_script():
         steps = [ln for ln in script["text"].splitlines() if ln and not ln.startswith("#")]
         assert steps[0] == "10s press A" and steps[-1] == "1800s press A"   # as long as a warm-up pass waits for the world
         assert all(ln.endswith("s press A") and ln.split("s ")[0].isdigit() for ln in steps)   # its script.rs line form
+        # MiniVI v2.0: larp-based MiniVI.exe disambiguated from MiniVI v1 (victory.toml) via LARP_CACHE_DIR + LARP_HW_RT
+        mv2 = exe(t / "minivi-v2/MiniVI.exe", "minivi-play-", "LARP_CACHE_DIR", "LARP_DATA_DIR",
+                  "LARP_INPUT_SCRIPT", "LARP_HW_RT", "larp-image-", "LARP_UPSCALER_SCALE")
+        dmv2 = det(mv2)
+        assert (dmv2.profile.id, dmv2.confidence) == ("minivi-v2", "high"), (dmv2.profile.id, dmv2.confidence, dmv2.alternatives)
+        assert dmv2.profile.status == "unverified" and dmv2.profile.launchable
+        assert "ray_tracing" in dmv2.profile.capabilities["settings"]
 
 
 def _tree(root: Path, prefix: str) -> Path:
