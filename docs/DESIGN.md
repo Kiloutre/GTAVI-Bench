@@ -1562,7 +1562,7 @@ when it has frame times, and the run is always `valid`. Reports made before 1.0.
 | `MANUAL_START` | warn | the timeline was started by hand (`start.now`) |
 | `TITLE_PRESS_RETRIED` | info | the title screen needed more than one press (the first was not taken); a press sent after the title was already left is no retry, and since 1.0.16 a retry waits until the draw counts read reach `retry_s` past the press (the play log is read late) |
 | `LOAD_CACHE_NOT_WARM` | info | the shader cache was not warm at launch: the run's load times and loading performance compare only with runs that started with the same cache state |
-| `TITLE_GATE_MANUAL` | warn | the title screen was left, but not within `title_retry_s` of one of the tool's presses (a press by hand, or the game moved on by itself) |
+| `TITLE_GATE_MANUAL` | warn | the title screen was left, but not within `title_retry_s` of one of the tool's presses (a press by hand, or the game moved on by itself); never for a port that presses A itself (`[launch] self_title_press`), which leaves it by its own press |
 | `TITLE_NOT_REACHED` | run failure | no title screen within `title_timeout_s` of the layer's first frame: no report, the run result carries the flag |
 | `READY_NOT_DETECTED` | warn | the layer gives no ready signal: the timeline started after a fixed wait |
 | `READY_FROM_WINDOW_TITLE` | warn | the port's log gave no draw count within `world_signal_fallback_s` of the world wait: world entry and readiness were judged by the draw counts in the game window's title |
