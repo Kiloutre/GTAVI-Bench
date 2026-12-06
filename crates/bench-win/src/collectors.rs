@@ -575,9 +575,13 @@ pub fn find_nvidia_smi(configured: &str) -> std::result::Result<ToolFound, Strin
 }
 
 fn find_tool(configured: &str, label: &str, matches: &dyn Fn(&str) -> bool, extra_dirs: &[PathBuf]) -> std::result::Result<ToolFound, String> {
+    // 1.0.26: the name is checked before the file is looked at (`is_file` opens each file: it was
+    // asked of every file in every PATH folder, System32's thousands included, at the measured
+    // pass's start; that start took 13 to 26 s on PCs whose file cache a large port had filled)
     let in_dir = |d: &Path| -> Option<PathBuf> {
-        let mut hits: Vec<PathBuf> = std::fs::read_dir(d).ok()?.filter_map(|e| e.ok()).map(|e| e.path())
-            .filter(|p| p.is_file() && p.file_name().map(|n| matches(&n.to_string_lossy())).unwrap_or(false)).collect();
+        let mut hits: Vec<PathBuf> = std::fs::read_dir(d).ok()?.filter_map(|e| e.ok())
+            .filter(|e| matches(&e.file_name().to_string_lossy())).map(|e| e.path())
+            .filter(|p| p.is_file()).collect();
         hits.sort();
         hits.pop() // the highest version name sorts last
     };

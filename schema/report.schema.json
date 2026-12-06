@@ -547,6 +547,11 @@
           "description": "GTAVI-Bench 1.0.25, optional: present only when the run ended before its path could start for another reason than the commit guard (the game crashed, the port's process ended or was closed from outside, a step timed out; warning RUN_ENDED_EARLY): the reason in plain words (text), what ended it (kind: crash, ended, closed_from_outside, timeout or failed), a short heading, seconds from the launch, and the game process's memory from the launch to the end (memory, memory_window). Such a run has t0_source run_ended_early and every shot is not measured.",
           "required": ["text", "kind"]
         },
+        "port_ended": {
+          "type": "object",
+          "description": "GTAVI-Bench 1.0.26, optional: present only when the port ended by itself once the path had started (a crash such as a lost graphics device, an exit, closed from outside) and every shot has frame times (warning PORT_CRASHED_AT_END or PORT_ENDED_AT_END). The run is complete (completed: true). when: during_last_shot (with last_shot, last_shot_recorded_s, last_shot_planned_s, seconds_before_end), after_last_shot or while_closing; kind: crash, ended or closed_from_outside; the warning's text, a heading, the exception or exit code, and the crash log's path.",
+          "required": ["completed", "code", "kind", "when", "text"]
+        },
         "commit_guard": {
           "type": "object",
           "description": "GTAVI-Bench 1.0.23 and 1.0.24 only (removed in 1.0.25; kept so their reports stay valid), optional: present only when Bench stopped the port on low memory (warning COMMIT_GUARD_STOP): the reason in plain words, seconds from the launch, the floor, the free commit and the commit limit at the stop, the free commit once the port's memory was given back (null when it did not come back within the wait), the port's processes with their private commit, and the game process's memory from the launch to the stop (the shots' windows hold none when the stop came before them). A run stopped before the path could start has t0_source commit_guard_stop.",
@@ -2917,6 +2922,8 @@
                 "COMMIT_GUARD_STOP",
                 "RUN_ENDED_EARLY",
                 "PORT_CRASHED_RELAUNCHED",
+                "PORT_CRASHED_AT_END",
+                "PORT_ENDED_AT_END",
                 "NO_VALID_SHOTS"
               ]
             },

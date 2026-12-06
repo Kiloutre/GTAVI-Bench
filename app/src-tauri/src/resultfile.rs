@@ -387,6 +387,9 @@ fn finalize_inner(run_dir: &Path, opt: &Options) -> Finalized {
         Some("\"Keep raw data\" is on".to_string())
     } else if !opt.run_ok {
         Some(format!("the run did not complete ({})", opt.failure.as_deref().unwrap_or("reason not recorded")))
+    } else if bench_core::report::port_ended_block(&rep).is_some() {
+        // 1.0.26: a completed run whose port ended by itself at the end: its crash log is kept
+        Some("the port ended by itself at the end of the run (its log stays in data/stdout.txt)".to_string())
     } else if opt.report_problems {
         Some("the report did not pass its schema check (report-problems.txt)".to_string())
     } else if !valid || recorded_in_full(&rep) == 0 {

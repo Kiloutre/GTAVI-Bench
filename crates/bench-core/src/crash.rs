@@ -97,6 +97,23 @@ pub fn fault_sentence(f: &Fault, window_t: Option<f64>, exit_after_window_s: Opt
     format!(" The port's log shows the fault{when}: \"{}\"{exit}.", f.line)
 }
 
+/// 1.0.26: a few well-known exception codes in plain words ("0x887A0005" -> "the graphics device was
+/// removed (device lost)"); None for the others.
+pub fn exception_words(code: &str) -> Option<&'static str> {
+    let c = u32::from_str_radix(code.trim().trim_start_matches("0x").trim_start_matches("0X"), 16).ok()?;
+    Some(match c {
+        0x887A_0005 => "the graphics device was removed (device lost)",
+        0x887A_0006 => "the graphics device hung",
+        0x887A_0007 => "the graphics device was reset",
+        0x887A_0020 => "the graphics driver hit an internal error",
+        0xC000_0005 => "an access violation",
+        0xC000_0409 => "a fail-fast stop (stack buffer check)",
+        0xC000_00FD => "a stack overflow",
+        0x8000_0003 => "a breakpoint",
+        _ => return None,
+    })
+}
+
 /// An exit code that ended the process from outside ([`TERMINATE_CODES`]).
 pub fn is_terminate_code(code: u32) -> bool {
     TERMINATE_CODES.contains(&code)

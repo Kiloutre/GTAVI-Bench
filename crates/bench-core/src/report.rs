@@ -1339,6 +1339,100 @@ const T0_EARLY_SOURCE: &str = "run_ended_early";
 /// A run that ended before its path (1.0.25): a crash, the port's process ending or closed from outside, a timeout.
 pub const FLAG_RUN_ENDED_EARLY: &str = "RUN_ENDED_EARLY";
 
+/// 1.0.26: the port crashed by itself at the end of the run (during the last shot, after it, or
+/// while Bench was closing it) with every shot measured: the run is complete, with this warning.
+pub const FLAG_PORT_CRASHED_AT_END: &str = "PORT_CRASHED_AT_END";
+/// 1.0.26: as [`FLAG_PORT_CRASHED_AT_END`] for a port that ended with no sign of a crash (closed by
+/// itself or from outside).
+pub const FLAG_PORT_ENDED_AT_END: &str = "PORT_ENDED_AT_END";
+
+/// 1.0.26: how the port ended by itself once the path had started (no early end): the `crash` or
+/// `port-ended` event the runner wrote when the port's process was gone during the run's steps,
+/// else the close's `kill` record (gone before the close request, or a crash exit code while
+/// Bench closed it).
+struct LateEnd {
+    crash: bool,
+    /// it ended while Bench was closing it (after the close request)
+    closing: bool,
+    /// "The game crashed (exception 0x887A0005: the graphics device was removed (device lost))"
+    what: String,
+    /// for the follow-on warnings: "the game crashed", "the port's process ended"
+    cause: &'static str,
+    kind: &'static str,
+    exception: Option<String>,
+    exit_code_hex: Option<String>,
+    log: Option<String>,
+}
+
+fn late_end(run: &RunData) -> Option<LateEnd> {
+    let hex = |v: &Value| v.as_u64().map(|c| format!("0x{:08X}", c as u32));
+    let exc_words = |exc: &str| match crate::crash::exception_words(exc) {
+        Some(w) => format!(" (exception {exc}: {w})"),
+        None => format!(" (exception {exc})"),
+    };
+    let ended = run.events.iter().find(|e| matches!(e.get("event").and_then(|v| v.as_str()), Some("crash" | "port-ended")));
+    if let Some(e) = ended {
+        if e["event"] == json!("crash") {
+            let exc = e["exception"].as_str().unwrap_or("?").to_string();
+            let at = e["at"].as_str().map(|a| format!(" at {a}")).unwrap_or_default();
+            return Some(LateEnd { crash: true, closing: false, what: format!("The game crashed{}{at}", exc_words(&exc)), cause: "the game crashed",
+                                  kind: "crash", exit_code_hex: hex(&e["exit_code"]), exception: Some(exc),
+                                  log: e["log"].as_str().filter(|l| !l.is_empty()).map(String::from) });
+        }
+        let code = hex(&e["exit_code"]);
+        let outside = e["closed_from_outside"] == json!(true);
+        let what = if outside {
+            format!("The port was closed from outside (exit code {})", code.as_deref().unwrap_or("unknown"))
+        } else if e["exit_code"].as_u64() == Some(0) {
+            "The port's process closed by itself (exit code 0, no sign of a crash)".to_string()
+        } else {
+            format!("The port's process ended with no sign of a crash (exit code {})", code.as_deref().unwrap_or("unknown"))
+        };
+        return Some(LateEnd { crash: false, closing: false, what, cause: if outside { "the port was closed from outside" } else { "the port's process ended" },
+                              kind: if outside { "closed_from_outside" } else { "ended" }, exception: None, exit_code_hex: code, log: None });
+    }
+    let k = run.event("kill", &[])?;
+    let gone_before = k["graceful_skipped"].as_str() == Some("already exited");
+    let code = k["exit_code"].as_u64().map(|c| c as u32);
+    let crashed = code.is_some_and(crate::crash::is_crash_code);
+    if !gone_before && !crashed {
+        return None;
+    }
+    let exc = code.map(|c| format!("0x{c:08X}"));
+    let what = match (crashed, &exc) {
+        (true, Some(x)) => format!("The game crashed{}", exc_words(x)),
+        _ if code == Some(0) => "The port's process closed by itself (exit code 0, no sign of a crash)".to_string(),
+        _ if code.is_some_and(crate::crash::is_terminate_code) => format!("The port was closed from outside (exit code {})", exc.as_deref().unwrap_or("unknown")),
+        _ => format!("The port's process ended with no sign of a crash (exit code {})", exc.as_deref().unwrap_or("unknown")),
+    };
+    let outside = !crashed && code.is_some_and(crate::crash::is_terminate_code);
+    Some(LateEnd { crash: crashed, closing: !gone_before, what,
+                   cause: if crashed { "the game crashed" } else if outside { "the port was closed from outside" } else { "the port's process ended" },
+                   kind: if crashed { "crash" } else if outside { "closed_from_outside" } else { "ended" },
+                   exception: if crashed { exc.clone() } else { None }, exit_code_hex: exc, log: None })
+}
+
+/// The warning's text for a port that ended by itself at the end of the run (1.0.26), and when:
+/// "during_last_shot", "after_last_shot" or "while_closing". `last`: the last measured segment's
+/// shot, its window and its last frame.
+fn late_end_text(l: &LateEnd, last: Option<&(String, f64, f64, Option<f64>)>, measured: usize, total: usize) -> (&'static str, String, Value) {
+    let shots = if total == 1 { "the shot has frame times".to_string() } else { format!("all {total} shots have frame times") };
+    let log = l.log.as_ref().map(|p| format!(" Crash log: {p}.")).unwrap_or_default();
+    let _ = measured;
+    match last {
+        Some((shot, a, b, Some(end))) if !l.closing && *end < *b - 0.5 => {
+            let (rec, len, before) = (end - a, b - a, b - end);
+            let text = format!("{} about {} s before the end of the last shot ({shot}), before Bench asked it to close. Bench does not count this against the run: \
+                                {shots}; the last shot holds {rec:.1} s of its {len:.0} s and is scored on what it holds.{log}",
+                               l.what, (before.round() as i64).max(1));
+            ("during_last_shot", text, json!({"last_shot": shot, "last_shot_recorded_s": num(round(rec, 1)), "last_shot_planned_s": num(round(len, 1)),
+                                              "seconds_before_end": num(round(before, 1))}))
+        }
+        _ if l.closing => ("while_closing", format!("{} while Bench was closing it, after the last shot. Bench does not count this against the run: {shots}, in full.{log}", l.what), json!({})),
+        _ => ("after_last_shot", format!("{} after the last shot, before Bench asked it to close. Bench does not count this against the run: {shots}, in full.{log}", l.what), json!({})),
+    }
+}
+
 const GUARD_TEXT_FALLBACK: &str = "Bench stopped the port to keep the PC from running out of memory";
 const GUARD_EXIT: &str = "the commit guard ended the port at once to keep the PC from running out of memory (no graceful close was asked)";
 /// Read side only (run folders from 1.0.22 to 1.0.24, whose port Bench stopped on low memory):
@@ -1410,6 +1504,13 @@ pub fn early_block(rep: &Value) -> Option<(&Value, &'static str)> {
     }
     let b = rep.pointer("/run/ended_early").filter(|b| b.is_object())?;
     Some((b, ended_heading(b["kind"].as_str().unwrap_or(""))))
+}
+
+/// 1.0.26: `run.port_ended` of a report whose port ended by itself at the end of the run with every
+/// shot measured (PORT_CRASHED_AT_END / PORT_ENDED_AT_END): the run is complete; its heading and
+/// text say when the port ended.
+pub fn port_ended_block(rep: &Value) -> Option<&Value> {
+    rep.pointer("/run/port_ended").filter(|b| b.is_object() && b["completed"] == json!(true))
 }
 
 /// `run.ended_early` (1.0.25): the reason, what ended the run, and the game process's memory from
@@ -1838,6 +1939,10 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     // a stream gate that timed out on a segment that is not measured (a transition, no shot): its
     // warning goes to the next measured shot instead (coordinator, 2026-12-04)
     let mut carried_stream: Option<String> = None;
+    // 1.0.26: the port ended by itself once the path had started (no early end), and the last
+    // measured segment's shot, window and last frame (when it ended relative to the run)
+    let late = if early.is_none() { late_end(run) } else { None };
+    let mut last_cov: Option<(String, f64, f64, Option<f64>)> = None;
     for seg in &timeline {
         let (a, b) = seg_window(run, seg, t0);
         // without a held pin from `cut` on, the segment's data stop there
@@ -1905,6 +2010,9 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         let stopped_before = end_t.is_some_and(|g| g <= a);
         let stopped_in = end_t.filter(|g| a < *g && *g < b);
         let (ft, s_start, s_end, straddle) = frame_block(run, a, b, &mw);
+        if seg.measured {
+            last_cov = Some((seg.shot.clone().unwrap_or_else(|| id.to_string()), a, b, s_end));
+        }
         // the summary lines behind the segment's numbers (no per-frame source): how many, and how
         // many straddle a boundary and count by their part inside it
         let from_summary = frames_from_summary(run, a, b, &mw);
@@ -2030,9 +2138,12 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                 sf.push("SEGMENT_INCOMPLETE");
             } else if let (Some(s0), Some(s1)) = (s_start, s_end) {
                 if s1 - s0 < (b - a) * 0.9 {
-                    let why = match stopped_in {
-                        Some(g) => format!("frame data end where {cause}, {:.1} s into this shot", g - a),
-                        None => "frame data cover less than 90% of a measured segment".into(),
+                    let why = match (stopped_in, late.as_ref()) {
+                        (Some(g), _) => format!("frame data end where {cause}, {:.1} s into this shot", g - a),
+                        // 1.0.26: the port ended by itself at the end of the run: the shot keeps what it holds
+                        (None, Some(l)) if s1 < b - 0.5 => format!("frame data end {:.1} s into this {:.0} s shot, where {}; the shot is scored on the {:.1} s it holds",
+                                                                   s1 - a, b - a, l.cause, s1 - s0),
+                        _ => "frame data cover less than 90% of a measured segment".into(),
                     };
                     flags.add("SEGMENT_INCOMPLETE", "warn", why, Some(id));
                     sf.push("SEGMENT_INCOMPLETE");
@@ -2390,7 +2501,12 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
                       "method": if k.get("close_via").map(truthy).unwrap_or(false) { "window close request" } else { "forced" },
                       "graceful_s": k.get("graceful_s").cloned().unwrap_or(Value::Null), "forced": !graceful});
         if !graceful {
-            flags.add("UNGRACEFUL_EXIT", "warn", if guard_stop.is_some() { GUARD_EXIT.to_string() } else if early.is_some() { format!("{cause} before Bench asked it to close (no graceful close)") } else { "the game did not close on request and was stopped".to_string() }, None);
+            // 1.0.26: a port that ended by itself at the end is said so ("did not close on request
+            // and was stopped" was said of a larp run whose port had crashed before the close)
+            let late_words = late.as_ref().map(|l| if l.closing { format!("{} while Bench was closing it (no graceful close)", l.cause) }
+                else { format!("{} before Bench asked it to close (no graceful close)", l.cause) });
+            flags.add("UNGRACEFUL_EXIT", "warn", if guard_stop.is_some() { GUARD_EXIT.to_string() } else if early.is_some() { format!("{cause} before Bench asked it to close (no graceful close)") }
+                else if let Some(w) = late_words { w } else { "the game did not close on request and was stopped".to_string() }, None);
         }
     } else {
         flags.add("UNGRACEFUL_EXIT", "warn", if guard_stop.is_some() { GUARD_EXIT.to_string() } else if early.is_some() { format!("{cause} before Bench asked it to close (no graceful close)") } else { "no record of how the game was closed".to_string() }, None);
@@ -2466,6 +2582,24 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         } else {
             format!("no shot was measured (no frame times in any of the {} shots)", shot_rows.len())
         }, None);
+    }
+    // 1.0.26: the port ended by itself at the end of the run with every shot measured (larp,
+    // 2026-12-06: device lost about 1 s before the last shot's end): a completed run with a
+    // warning that says when, never "did not complete" (owner: "game crashed on closure so it
+    // shouldn't say 'test didnt complete'"). With shots missing, the run's failure stands (1.0.25).
+    let mut port_ended: Option<Value> = None;
+    if let Some(l) = late.as_ref().filter(|_| shot_total > 0 && measured_shots == shot_total) {
+        let (when, text, extra) = late_end_text(l, last_cov.as_ref(), measured_shots, shot_total);
+        let code = if l.crash { FLAG_PORT_CRASHED_AT_END } else { FLAG_PORT_ENDED_AT_END };
+        flags.add(code, "warn", text.clone(), None);
+        let heading = if l.crash { "The game crashed at the end of the run: the test is complete" } else { "The port ended at the end of the run: the test is complete" };
+        let mut b = json!({"completed": true, "code": code, "kind": l.kind, "when": when, "heading": heading, "text": text,
+                           "exception": l.exception, "exception_words": l.exception.as_deref().and_then(crate::crash::exception_words),
+                           "exit_code_hex": l.exit_code_hex, "log": l.log, "shots_measured": measured_shots, "shots_total": shot_total});
+        if let (Some(m), Some(x)) = (b.as_object_mut(), extra.as_object()) {
+            m.extend(x.clone());
+        }
+        port_ended = Some(b);
     }
     // 1.0.25: the stop's text says what the shots kept only when some were measured before it
     if let Some(e) = guard_stop {
@@ -2577,6 +2711,9 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
         report["run"]["commit_guard"]["text"] = json!(guard_text(e["text"].as_str().unwrap_or(GUARD_TEXT_FALLBACK), measured_shots, shot_total));
     } else if let Some(e) = early.as_ref() {
         report["run"]["ended_early"] = ended_early_block(run, &e.ev, ended_text(e.ev["text"].as_str().unwrap_or(e.cause), measured_shots, shot_total, "the end of the run"));
+    }
+    if let Some(b) = port_ended {
+        report["run"]["port_ended"] = b;
     }
     // a short run (or another named shot set): which shots it measured, of how many; compared only
     // with runs of the same set (summarize::caveats); a full run has none

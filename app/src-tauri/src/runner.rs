@@ -1796,7 +1796,9 @@ fn finish(ctx: &Ctx, ctl: &RunCtl, o: Outcome, prefix: &str) -> RunResult {
                 o.reason.clone().unwrap_or_else(|| "the game closed".into()))
     } else if o.ok {
         // 1.0.19: measured, never "valid" (a shot counts as measured when it has frame times)
-        format!("Done: {} of {} shots measured.{}", o.shots_valid, o.shots_total, report_problems_note(&o.report_problems))
+        // 1.0.26: a port that ended by itself at the end is a warning on a completed run
+        let ended = o.ended_at_end.as_ref().map(|t| format!(" Warning: {t}")).unwrap_or_default();
+        format!("Done: {} of {} shots measured.{ended}{}", o.shots_valid, o.shots_total, report_problems_note(&o.report_problems))
     } else if cancelled {
         "The test was cancelled; the game was closed.".into()
     } else {
@@ -2014,6 +2016,10 @@ struct Outcome {
     /// should the second start not happen after all, [`run_with_relaunch`] writes it from this
     /// (the failure handed to the report)
     early_report_due: Option<Option<String>>,
+    /// 1.0.26: the port ended by itself at the end of the run with every shot measured: the
+    /// report's warning text (`run.port_ended`, PORT_CRASHED_AT_END / PORT_ENDED_AT_END); the run
+    /// is completed and the result's message carries this text
+    ended_at_end: Option<String>,
 }
 
 /// 1.0.24: a start of the port that ended by itself ([`bench_core::relaunch`]).
@@ -2265,6 +2271,9 @@ struct ExtTools {
     nv_stop: Arc<AtomicBool>,
     nv: Option<std::thread::JoinHandle<(u64, u64)>>,
     nv_info: Value,
+    /// 1.0.26: how long each part of the start took (event `frame-tools-start`): the measured pass
+    /// of "Warm shaders and run" waited 13 to 26 s on this start on heavy ports
+    start_s: Value,
 }
 
 impl ExtTools {
@@ -2272,6 +2281,7 @@ impl ExtTools {
     /// beside PresentMon (its every-present times are the report's frame times).
     fn start(coll: &Value, presentmon_path: &str, pid: u32, run_dir: &Path, frames_from_presents: bool) -> ExtTools {
         let on = |k: &str| coll[k].as_bool() != Some(false);
+        let t_start = Instant::now();
         let mut pm = None;
         let mut qpc = (0, 0, 0.0);
         let pm_info = if !on("presentmon") {
@@ -2293,7 +2303,9 @@ impl ExtTools {
                 }
             }
         };
+        let pm_s = t_start.elapsed().as_secs_f64();
         let (etw, etw_info) = native_presents(coll, pm.is_some() && !frames_from_presents, pid);
+        let etw_s = t_start.elapsed().as_secs_f64() - pm_s;
         let nv_stop = Arc::new(AtomicBool::new(false));
         let mut nv = None;
         let nv_info = if !on("nvidia_smi") {
@@ -2328,7 +2340,10 @@ impl ExtTools {
                 }
             }
         };
-        ExtTools { pm, pm_info, etw, etw_info, qpc, nv_stop, nv, nv_info }
+        let total = t_start.elapsed().as_secs_f64();
+        let r = |x: f64| (x * 1000.0).round() / 1000.0;
+        let start_s = json!({"total_s": r(total), "presentmon_s": r(pm_s), "present_events_s": r(etw_s), "nvidia_smi_s": r(total - pm_s - etw_s)});
+        ExtTools { pm, pm_info, etw, etw_info, qpc, nv_stop, nv, nv_info, start_s }
     }
 
     /// Stop both and turn PresentMon's CSV into `present-trace.csv`. Returns run.json's
@@ -5165,7 +5180,13 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
 
         // ---- the path: the fixed timeline
         let pin_off = ctx.path.data["timing"]["world_entry_to_pin_s"].as_f64().unwrap_or(0.0);
-        let t_pin = ready_t.unwrap() + pin_off;
+        // 1.0.26: the path's pin offset is a fixed wait after the world is ready. A ready the
+        // detector saw (the world drawn and settled: "automatic", "warmup-quiet") is already the
+        // signal that wait stood in for, so it is not waited again (3 s at every run's camera
+        // setup); a fixed-wait, manual or capped ready keeps it
+        let ready_detected = matches!(ready_info["method"].as_str(), Some("automatic" | "warmup-quiet"));
+        let pin_wait = if ready_detected { 0.0 } else { pin_off };
+        let t_pin = ready_t.unwrap() + pin_wait;
         // ---- the camera setup (pin, focus, clock, time of day, the external tools): TOTAL TIME
         // LEFT keeps counting through it (the pin's signature scans took 58 s in int1's run
         // 20261204-093709, with nothing sent meanwhile)
@@ -5391,14 +5412,21 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             // a port that logs no frames gets its frame times from the game's presents (the tool's own capture)
             let layer_frames = caps["frame_log"].as_str().is_some_and(|s| !s.is_empty());
             ext_tools = Some(ExtTools::start(&coll, &ctx.presentmon_path, pid, &run_dir, !layer_frames));
+            if let Some(x) = ext_tools.as_ref() {
+                ev.ev(json!({"event": "frame-tools-start", "when": "camera setup", "seconds": x.start_s}));
+            }
             // the per-shot fps from the game's presents while Bench captures them
             if let (Some(ns), Some(c)) = (pr.now_src.borrow_mut().as_mut(), ext_tools.as_ref().and_then(|x| x.etw.as_ref())) {
                 ns.presents = Some(c.live());
             }
+        } else {
+            // 1.0.26: "Warm shaders and run" starts the frame-time tools at its measured pass; the
+            // event layouts their start checks are read now, while the warm-up runs (once per process)
+            let _ = std::thread::Builder::new().name("etw-layouts".into()).spawn(|| { let _ = bench_win::etw::check_layouts_once(); });
         }
         let tz = now();
-        // how long the camera setup took (beyond the path's pin offset): the next pass expects it
-        LEARNED.lock().unwrap_or_else(|e| e.into_inner()).camera_s = Some((tz - t_cam - pin_off).max(0.0));
+        // how long the camera setup took (beyond the pin offset it waited): the next pass expects it
+        LEARNED.lock().unwrap_or_else(|e| e.into_inner()).camera_s = Some((tz - t_cam - pin_wait).max(0.0));
         // the path's clock: the streaming gate holds it while the world streams in at a far pose.
         // "Warm shaders and run": one clock for both parts; holding it at 0 after the warm-up takes
         // the camera back to the route's start, and releasing it starts the measured part
@@ -5534,10 +5562,26 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             // keeps its normal settles and measured lengths
             *pr.warm.borrow_mut() = None;
             pr.warmup.set(false);
+            // 1.0.26 (owner, 2026-12-06: "no need to setup the camera again"): nothing of the camera
+            // setup is done again. The pin, the title's image base, the camera-state entries, the
+            // streaming focus, the clock pin and the time of day stay as the warm-up set them (the
+            // first segment's pose, FOV, time of day and stream gate come with the segment, as for
+            // any shot); only the frame-time tools, the input guard and the priority start here.
+            // The screen said "Setting up the camera" for up to 26 s meanwhile (larp, 2026-12-06).
+            let t_m = now();
             pr.send(RunPhase::Settling, "Starting the measured pass", Some("back at the route's start; starting the frame-time tools".into()), None, None, None, None,
-                camera_setup_status(now()));
+                measured_start_status(t_m));
             let layer_frames = caps["frame_log"].as_str().is_some_and(|s| !s.is_empty());
             ext_tools = Some(ExtTools::start(&coll, &ctx.presentmon_path, pid, &run_dir, !layer_frames));
+            ev.ev(json!({"event": "measured-pass-setup", "seconds": now() - t_m,
+                         "frame_tools_s": ext_tools.as_ref().map(|x| x.start_s.clone()),
+                         "reused": {"camera_pin": pin.is_some(), "title_image": title_base.map(|b| format!("{b:#x}")),
+                                    "camera_state_entries": pin.as_ref().map(|p| p.state.len()).unwrap_or(0),
+                                    "streaming_focus": focus_world.is_some(),
+                                    "clock_pin": pin.as_ref().is_some_and(|p| p.clock_before.is_some()),
+                                    "time_of_day": cur_tod.clone()},
+                         "started": ["frame-time tools", "input guard", "normal priority"],
+                         "note": "after the warm-up in the same game process: the camera setup is not done again"}));
             // the per-shot fps from the game's presents while Bench captures them
             if let (Some(ns), Some(c)) = (pr.now_src.borrow_mut().as_mut(), ext_tools.as_ref().and_then(|x| x.etw.as_ref())) {
                 ns.presents = Some(c.live());
@@ -5573,7 +5617,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                 });
             }
             // the segment's time of day (a shot's own, path 0.6.0): set once per change, inside the
-            // streaming gate's hold when the segment is gated (its 1 s readback then overlaps the wait),
+            // streaming gate's hold when the segment is gated (its 0.4 s readback then overlaps the wait),
             // else just before the segment starts
             let set_tod = |cur_tod: &mut Option<String>| {
                 let Some(want) = seg_tods[si].as_ref().filter(|w| cur_tod.as_ref() != Some(*w)) else { return };
@@ -5662,7 +5706,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                 if state_wait {
                     ev.ev(json!({"event": evn("state-gate"), "phase": "start", "segment": seg.id, "shot": seg.shot, "waiting_on": state_waits()}));
                 }
-                // the segment's time of day is set inside the hold, so its 1 s readback overlaps the
+                // the segment's time of day is set inside the hold, so its 0.4 s readback overlaps the
                 // streaming wait (and the world streams in under the shot's own light)
                 set_tod(&mut cur_tod);
                 let shot = seg.shot.as_ref().and_then(|s| shot_ids.iter().position(|x| x == s)).map(|i| i as u32);
@@ -5777,7 +5821,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
                     }
                 }
             }
-            // an ungated segment's time of day (its write and 1 s readback): the timeline is held at the
+            // an ungated segment's time of day (its write and 0.4 s readback): the timeline is held at the
             // segment's start meanwhile, so the segment starts on its (shifted) planned time
             if seg_tods[si].as_ref().is_some_and(|w| cur_tod.as_ref() != Some(w)) {
                 tlc.hold(seg.start + 0.001);
@@ -6862,6 +6906,31 @@ fn write_report(ctx: &Ctx, run_dir: &Path, out: &mut Outcome, failure: Option<St
             // a report that does not pass its schema check is still the run's report: the problems
             // go to report-problems.txt and the result's message, and never fail a run that
             // completed (a value the schema did not know yet is the tool's fault, not the run's)
+            // 1.0.26: the port ended by itself at the end of the run (during the last shot, after
+            // it, or while Bench closed it) and every shot has frame times: the run completed, with
+            // the report's warning (PORT_CRASHED_AT_END) saying when; that end is no failure (owner,
+            // 2026-12-06: "game crashed on closure so it shouldn't say 'test didnt complete'").
+            // Only the port's own end is cleared this way (its run step failed because the process
+            // was gone): a cancel, the watchdog or a tool error keep their failure.
+            let ended = bench_core::report::port_ended_block(&rep)
+                .and_then(|b| b["text"].as_str().map(|t| format!("{t} ({})", b["code"].as_str().unwrap_or("PORT_CRASHED_AT_END"))));
+            let (failure, step_failed) = match failure {
+                Some(f) if ended.is_some() && !warmup_pass
+                    && out.attempt_end.as_ref().is_some_and(|e| e.world_reached && e.ending != bench_core::relaunch::Ending::Cancelled) => (None, Some(f)),
+                f => (f, None),
+            };
+            if ended.is_some() && failure.is_none() && !warmup_pass {
+                // run.json says so too: completed, the port's end kept as a record (not a failure)
+                let p = run_dir.join("run.json");
+                if let Some(mut meta) = std::fs::read_to_string(&p).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
+                    meta["status"] = json!("completed");
+                    meta["failure"] = Value::Null;
+                    meta["port_ended"] = json!({"warning": ended, "step": step_failed});
+                    let _ = std::fs::write(&p, serde_json::to_string_pretty(&meta).unwrap_or_default());
+                }
+            }
+            out.ended_at_end = ended;
+            out.failure = failure.clone();
             out.ok = failure.is_none() && (warmup_pass || out.shots_valid > 0);
             out.reason = failure.or_else(|| (!out.ok).then(|| format!("no shot was measured: {}", out.flags.join(", "))));
             if !problems.is_empty() {
@@ -7110,6 +7179,13 @@ fn segment_status(el: f64, fixed_end: f64, seg: &defs::TimelineEntry, shot: Opti
 /// The camera setup's status (ready to the shots' start).
 fn camera_setup_status(since: f64) -> st::Status {
     st::Status { stage: st::Stage::CameraSetup, wait_so_far_s: Some((now() - since).max(0.0)), wait: Some(countdown::WaitKind::Camera), ..Default::default() }
+}
+
+/// 1.0.26: the measured pass's start after the warm-up in the same process: the camera setup's
+/// place in the countdown, but said as what it is (the camera, the clock and the time of day are
+/// kept from the warm-up; only the frame-time tools start).
+fn measured_start_status(since: f64) -> st::Status {
+    st::Status { camera_kept: true, ..camera_setup_status(since) }
 }
 
 /// Run a blocking step on a scoped thread while this thread sends `status()` every 250 ms, so the

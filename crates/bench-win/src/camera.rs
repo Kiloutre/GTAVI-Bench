@@ -693,8 +693,10 @@ pub struct MapWeather {
 }
 
 /// The readback after setting the time or weather waits this long (several frames), so a value
-/// the title rewrites on its next frame shows up as a mismatch.
-pub const READBACK_SETTLE_MS: u64 = 1000;
+/// the title rewrites on its next frame shows up as a mismatch. 1.0.26: 400 ms (was 1000): ten
+/// frames at 25 fps; a later drift is still caught by each shot's end-of-window clock check
+/// (CLOCK_NOT_HELD).
+pub const READBACK_SETTLE_MS: u64 = 400;
 
 /// "HH:MM" or "HH:MM:SS" -> (h, m, s), checked.
 pub fn parse_time_of_day(t: &str) -> crate::Result<(i32, i32, i32)> {

@@ -141,6 +141,12 @@ pub fn summarize(r: &Value) -> String {
         }
         out.push(String::new());
     }
+    // 1.0.26: the port ended by itself at the end with every shot measured: a completed run, said
+    // first with when it ended (a warning, PORT_CRASHED_AT_END / PORT_ENDED_AT_END)
+    if let Some(b) = crate::report::port_ended_block(r) {
+        out.push(format!("> **{}.** {} ({})", py_str(&b["heading"]), py_str(&b["text"]), py_str(&b["code"])));
+        out.push(String::new());
+    }
     let hot: Vec<&Value> = sc.pointer("/compiles/per_segment").and_then(|v| v.as_array()).into_iter().flatten()
         .filter(|x| truthy(&x["measured"]) && x.get("lines_with_compiles").map(truthy).unwrap_or(false)).collect();
     if !hot.is_empty() {

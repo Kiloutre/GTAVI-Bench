@@ -154,7 +154,7 @@ All fallible functions return `bench_win::Result<T>` (`Error(String)`). Data typ
   `u32_ms_of_day`, `f32_hours` and `bytes` (hex `value`, for constants such as a zeroed millisecond
   or a one-frame "clock was set" pulse). `set_time_of_day(h, m, s)` writes them in order, then
   s, m, h at `hms_va`/+4/+8, all in one suspension, saving the original bytes; after
-  `READBACK_SETTLE_MS` (1 s) it reads back every field not marked `optional` (a pulse the title
+  `READBACK_SETTLE_MS` (0.4 s since 1.0.26, 1 s before) it reads back every field not marked `optional` (a pulse the title
   clears itself) and fails with "readback mismatch" otherwise. The optional `weather` section maps
   field names to addresses (`fields`) and weather names to per-field hex values (`values`);
   `set_weather(name)` writes them the same way. `restore_clock()` puts every saved byte back in

@@ -188,6 +188,11 @@ pub struct Status {
     /// Seconds since the port last printed a line (or since the launch, before its first).
     #[serde(default)]
     pub port_quiet_s: Option<f64>,
+    /// 1.0.26: the camera-setup stage of the measured pass that follows the warm-up in the same
+    /// process ("Warm shaders and run"): the camera, the clock and the time of day are kept from the
+    /// warm-up and only the frame-time tools start, so the lines do not say "Setting up the camera".
+    #[serde(default)]
+    pub camera_kept: bool,
 }
 
 /// The shader warm-up's progress (owner, 2026-12-04: "when the tool warms shaders i want a progress
@@ -633,6 +638,7 @@ pub fn stage_title(s: &Status) -> String {
         Stage::Title => "TITLE SCREEN",
         Stage::WaitingWorld => "WAITING FOR THE WORLD",
         Stage::Settling => "SETTLING",
+        Stage::CameraSetup if s.camera_kept => "STARTING THE MEASURED PASS",
         Stage::CameraSetup => "SETTING UP THE CAMERA",
         Stage::Measuring => match &s.segment {
             Some(g) if !g.measured => "SETTLING",
@@ -793,6 +799,8 @@ pub fn overlay_lines(s: &Status) -> Vec<Line> {
             out.push(Line::new(Style::Normal, wait_line("Waiting for the scene to settle", s)));
             out.push(Line::new(Style::Normal, "Settled = no shaders being made and a steady frame time"));
         }
+        Stage::CameraSetup if s.camera_kept => out.push(Line::new(Style::Normal,
+            wait_line("Starting the frame-time tools (the camera, the clock and the time of day stay as the warm-up set them)", s))),
         Stage::CameraSetup => out.push(Line::new(Style::Normal, wait_line("Setting up the camera, the clock and the time of day", s))),
         Stage::Measuring => {
             if let Some(g) = &s.segment {

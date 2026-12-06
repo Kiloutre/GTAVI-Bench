@@ -502,6 +502,11 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
         let code = if rep.pointer("/run/commit_guard").is_some_and(Value::is_object) { crate::report::FLAG_COMMIT_GUARD_STOP } else { crate::report::FLAG_RUN_ENDED_EARLY };
         h += &format!("<h3 class=amber>{}</h3><p class=amber>{} ({})</p>", esc(heading), esc(b["text"].as_str().unwrap_or("")), code);
     }
+    // 1.0.26: the port ended by itself at the end with every shot measured: complete, with when
+    if let Some(b) = crate::report::port_ended_block(&rep) {
+        h += &format!("<h3 class=amber>{}</h3><p class=amber>{} ({})</p>", esc(b["heading"].as_str().unwrap_or("")),
+                      esc(b["text"].as_str().unwrap_or("")), esc(b["code"].as_str().unwrap_or("")));
+    }
     // what the run started with despite it (owner, 2026-12-04: "Yes, warnings")
     let started: Vec<(String, String)> = rep.pointer("/run/warnings").and_then(|v| v.as_array()).into_iter().flatten()
         .map(|w| (w["code"].as_str().unwrap_or("").to_string(), w["text"].as_str().unwrap_or("").to_string())).collect();

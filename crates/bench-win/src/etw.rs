@@ -316,6 +316,15 @@ fn ty_of_intype(t: u16) -> Option<presents::Ty> {
     })
 }
 
+/// [`check_layouts`], read once per Bench process (1.0.26): the manifests do not change while it
+/// runs, and reading them loads the providers' resources from disk, which is slow on a PC a large
+/// port has put under memory pressure (it ran again at every capture start: the measured pass of
+/// "Warm shaders and run" waited on it).
+pub fn check_layouts_once() -> Vec<String> {
+    static ONCE: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    ONCE.get_or_init(check_layouts).clone()
+}
+
 /// Compare the built-in event layouts with this machine's provider manifests (TDH, read-only, no
 /// rights needed). Empty: every event the tracker reads has the layout it expects.
 pub fn check_layouts() -> Vec<String> {
@@ -526,7 +535,7 @@ impl PresentCapture {
     /// Start a real-time session for `pid`'s presents. Checks the built-in layouts against this
     /// system's manifests first and refuses on a mismatch.
     pub fn start(pid: u32) -> Result<PresentCapture, StartError> {
-        let mism = check_layouts();
+        let mism = check_layouts_once();
         if !mism.is_empty() {
             return Err(StartError::Failed(format!("this Windows describes the present events differently: {}", mism.join("; "))));
         }
