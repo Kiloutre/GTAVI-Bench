@@ -82,6 +82,9 @@ fn a_crash_before_the_world_on_the_first_start_is_followed_by_one_more_start() {
     let log = std::fs::read_to_string(first.join("stdout.txt")).expect("the first start's log");
     assert!(log.contains("unhandled exception 0xc0000005"), "{log}");
     assert!(first.join("events.jsonl").is_file() && first.join("run.json").is_file(), "the first start's events and run.json");
+    // 1.0.26: a first start that is started once more writes no early-end report of its own
+    assert!(!first.join("report.json").exists() && !first.join("summary.md").exists(), "no report in attempt-1");
+    assert!(events(&c, "run-ended-early").is_empty(), "the run did not end early");
     // both starts in events.jsonl, with their start number
     let crashed: Vec<&Value> = events(&c, "attempt-event").into_iter().filter(|e| e["record"]["event"] == "crash").collect();
     assert_eq!(crashed.len(), 1, "the first start's crash, as recorded: {:?}", c.events);
@@ -121,6 +124,24 @@ fn a_second_crash_ends_the_run_and_names_both() {
     assert_eq!(events(&c, "launch").len(), 1);
     assert!(c.dir.join("attempt-1").join("stdout.txt").is_file());
     assert!(!c.dir.join("attempt-1").join("attempt-1").exists(), "never a third start");
+    // 1.0.26: the run's final end gets the early-end report, which names both crashes
+    let rep = early_end_report(&c);
+    assert!(rep["validity"]["flags"].as_array().unwrap().iter().any(|f| f["code"] == "PORT_CRASHED_RELAUNCHED"), "{}", rep["validity"]["flags"]);
+    let text = rep["run"]["ended_early"]["text"].as_str().unwrap_or_default();
+    assert!(text.contains("The game crashed while loading") && text.contains("The first start had crashed too"), "{text}");
+    assert_eq!(text.matches("The first start had crashed too").count(), 1, "named once: {text}");
+    assert_eq!(c.run.message.matches("The first start had crashed too").count(), 1, "named once: {}", c.run.message);
+}
+
+/// The report of a run that ended early (1.0.26): valid, RUN_ENDED_EARLY a warning, every shot not measured.
+fn early_end_report(c: &Case) -> Value {
+    let rep: Value = serde_json::from_str(&std::fs::read_to_string(c.raw.join("report.json")).expect("the early-end report")).unwrap();
+    assert_eq!(bench_core::report::validate(&rep), Vec::<String>::new());
+    let flag = rep["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == "RUN_ENDED_EARLY").cloned().expect("RUN_ENDED_EARLY");
+    assert_eq!(flag["severity"], "warn", "{flag}");
+    assert_eq!(rep["run"]["ended_early"]["kind"], "crash", "{}", rep["run"]["ended_early"]);
+    assert_eq!(events(c, "run-ended-early").len(), 1);
+    rep
 }
 
 #[test]
@@ -133,4 +154,7 @@ fn the_config_key_turns_it_off() {
     assert_eq!(skipped.len(), 1, "{:?}", c.events);
     assert_eq!(skipped[0]["why"], "[launch] relaunch_after_early_crash = false");
     assert!(events(&c, "relaunch").is_empty());
+    // 1.0.26: with no second start, the first crash is the run's final end and gets the report
+    let rep = early_end_report(&c);
+    assert!(!rep["run"]["ended_early"]["text"].as_str().unwrap_or_default().contains("The first start had crashed too"));
 }
