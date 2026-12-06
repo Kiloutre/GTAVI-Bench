@@ -335,6 +335,13 @@ pub fn folder_release(exe_path: &str) -> (Option<String>, Option<String>) {
             }
         }
         let (fname, fver) = split_release_name(n);
+        // a folder named for a build, not a port ("build-85b5b41", "release-2"): its version may
+        // count, its name does not (the larp run of 2026-12-06 was named "build"); the folders
+        // above it go on
+        let fname = fname.filter(|f| {
+            let l = f.to_ascii_lowercase();
+            !GENERIC_FOLDERS.contains(&l.as_str()) && !QUALIFIERS.contains(&l.as_str())
+        });
         if ver.is_none() && fver.is_some() {
             ver = fver;
         }
@@ -713,6 +720,14 @@ mod tests {
         let id = identify(&Inputs { exe_path: r"D:\Layers\leila\leila.exe".into(), product_name: Some("Leila".into()), product_version: Some("1.0.0".into()), ..Default::default() });
         assert_eq!((id["release"].as_str(), id["kind"].as_str()), (Some("1.0.0"), Some("exe")));
         assert_eq!(card_lines(&json!({"provenance": {"layer": {"identity": id}}})).0, "Leila \u{00b7} 1.0.0");
+        // a folder named for a build ("build-<commit>") names no port: the folder above it does
+        // (larp, 2026-12-06: the run was named "build")
+        let p = r"C:\Users\Alex\AppData\Local\owner-layers\larp\build-85b5b41\bin\larp.exe";
+        assert_eq!(folder_release(p).0.as_deref(), Some("larp"));
+        let id = identify(&Inputs { exe_path: p.into(), ..Default::default() });
+        assert_eq!(id["name"], "larp");
+        assert_eq!(run_slug(&id, Some(p)).as_deref(), Some("larp"));
+        assert_eq!(folder_release(r"D:\release-2\port.exe"), (None, Some("2".into())), "the build folder's version still counts");
     }
 
     #[test]

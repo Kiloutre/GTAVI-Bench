@@ -600,6 +600,50 @@ fn a_commit_guard_stop_is_a_warning_with_its_reason() {
     assert_eq!(valid(&r), valid(&plain), "a warning never takes a shot's numbers");
 }
 
+/// 1.0.23: a port the commit guard ended before its world (larp, 2026-12-06) still gets its report:
+/// every shot "not measured", the reason in plain words in the summary and the HTML, and the game
+/// process's memory from the launch to the stop (the stub said "RAM committed: not measured").
+#[test]
+fn a_port_stopped_by_the_commit_guard_before_its_world_still_gets_its_report() {
+    let fixture = Source::dir(repo().join("tests/fixtures/definitions"));
+    let sc = defs::load_scenario("indoor", &fixture).unwrap();
+    let path = defs::load_path(sc.data["path"].as_str().unwrap(), &fixture).unwrap();
+    let preset = defs::load_preset(sc.data["preset"].as_str().unwrap(), &fixture).unwrap();
+    let opt = BuildOptions { generated_at: Some(1767225600.0), ..Default::default() };
+    let mut run = runfolder::load(&golden("synthetic-run"), true).unwrap();
+    // no world, no pin, no t0 marker: the path never started
+    run.events.retain(|e| !["nav-done", "first_3d_frame", "world", "camfreeze", "camera-pinned"].contains(&e["event"].as_str().unwrap_or("")));
+    run.markers.clear();
+    run.host_lines.clear();
+    assert!(report::build(&run, &sc, &path, &preset, &fixture, &opt).is_err(), "without the guard such a run has no report");
+    let launch = run.t_launch().expect("the synthetic run's launch");
+    let stop = run.procmem.iter().map(|r| r.t).fold(launch + 5.0, f64::max);
+    let why = "Bench stopped the port to keep the PC from running out of memory: free system commit stayed under 8.0 GiB (7.3 GiB free of 78.8 GiB at the stop); larp.exe (PID 24376) held 51.6 GiB of private commit.";
+    run.events.push(json!({"event": "commit-guard-stop", "t": stop, "flag": "COMMIT_GUARD_STOP", "text": why,
+        "floor_bytes": 8589934592u64, "free_bytes": 7869095936u64, "limit_bytes": 84610596864u64, "free_after_bytes": null, "free_after_s": null,
+        "held": [{"pid": 24376, "name": "larp.exe", "private_bytes": 55431069696u64}]}));
+    let r = report::build(&run, &sc, &path, &preset, &fixture, &opt).expect("a report");
+    assert_eq!(report::validate(&r), Vec::<String>::new());
+    assert_eq!(r["run"]["t0_source"], "commit_guard_stop");
+    assert!(r["shots"].as_array().unwrap().iter().all(|s| s["valid"] == json!(false) && s["frame_time"]["frames"].as_f64().unwrap_or(0.0) == 0.0),
+            "no frames after the stop: every shot is not measured");
+    let g = &r["run"]["commit_guard"];
+    assert_eq!(g["text"], why);
+    assert_eq!((g["floor_gib"].as_f64(), g["held"][0]["name"].as_str(), g["held"][0]["private_commit_gib"].as_f64()), (Some(8.0), Some("larp.exe"), Some(51.62)));
+    assert_eq!(g["memory"]["private_commit_gib"]["status"], "measured", "{g}");
+    let f = r["validity"]["flags"].as_array().unwrap().iter().find(|f| f["code"] == "COMMIT_GUARD_STOP").expect("the warning");
+    assert_eq!((f["severity"].as_str(), f["detail"].as_str()), (Some("warn"), Some(why)));
+    let md = summarize::summarize(&r);
+    assert!(md.contains(&format!("> **{why}**")), "{md}");
+    assert!(md.contains("Game process from the launch to the stop"), "{md}");
+    let ram = score::game_ram(&r).expect("the memory up to the stop");
+    assert!(ram.label.contains("from the launch to Bench's stop"), "{}", ram.label);
+    let html = htmlreport::render(&r, &Default::default());
+    assert!(html.contains("Stopped by Bench to keep the PC from running out of memory") && html.contains("larp.exe (PID 24376) held 51.6 GiB"), "the HTML says why");
+    assert!(html.contains("from the launch to Bench&#39;s stop") || html.contains("from the launch to Bench's stop"), "the memory table up to the stop");
+    assert!(!md.to_lowercase().contains("invalid") && !g.to_string().to_lowercase().contains("invalid"), "no verdict words");
+}
+
 /// 1.4.0: a path that names a time of day gets run/shot `time_of_day` as plain data: no flag when
 /// it was not set or drifted (TIME_OF_DAY_NOT_SET was removed, owner 2026-12-04), and no
 /// CLOCK_NOT_PINNED.

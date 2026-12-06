@@ -5971,9 +5971,7 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
     // bounded inside: the close request, `close_graceful_s`, then the process is stopped
     let close = winproc::close_gracefully_with(&proc, Duration::from_secs_f64(f(&tmo, "close_graceful_s")), close_method);
     // the commit guard watches until the port is closed (its record, if it fired, is in events.jsonl)
-    if let Some(g) = commit_guard.take() {
-        let _ = g.finish();
-    }
+    let guard_stopped = commit_guard.take().and_then(|g| g.finish()).is_some();
     // the overlay showed the final message until the game closed
     if let Some(o) = pr.overlay.take() {
         closing!("closing the overlay");
@@ -6187,7 +6185,9 @@ fn run_once(ctx: &Ctx, ctl: &Arc<RunCtl>, sink: &Arc<dyn RunSink>, delivery: &Ar
             ev.ev(json!({"event": "segment-columns", "skipped": format!("the run folder did not load: {e}")}));
         }
     }
-    if t0.is_none() {
+    // a port the commit guard ended before the path started still gets its report (1.0.23): the
+    // shots are "not measured", the reason and the memory up to the stop are in it
+    if t0.is_none() && !guard_stopped {
         if failure.as_deref().is_some_and(|f| f.starts_with("TITLE_NOT_REACHED")) {
             out.flags.push("TITLE_NOT_REACHED".into());
         }

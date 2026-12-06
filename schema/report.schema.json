@@ -186,7 +186,8 @@
           "enum": [
             "camera_pin_event",
             "world_entry_plus_offset",
-            "markers"
+            "markers",
+            "commit_guard_stop"
           ]
         },
         "loading": {
@@ -538,6 +539,23 @@
                 "null"
               ]
             }
+          }
+        },
+        "commit_guard": {
+          "type": "object",
+          "description": "GTAVI-Bench 1.0.23, optional: present only when the commit guard ended the port (warning COMMIT_GUARD_STOP): the reason in plain words, seconds from the launch, the floor, the free commit and the commit limit at the stop, the free commit once the port's memory was given back (null when it did not come back within the wait), the port's processes with their private commit, and the game process's memory from the launch to the stop (the shots' windows hold none when the stop came before them). A run stopped before the path could start has t0_source commit_guard_stop.",
+          "required": ["text", "held"],
+          "properties": {
+            "text": {"type": ["string", "null"]},
+            "after_launch_s": {"type": ["number", "null"]},
+            "floor_gib": {"type": ["number", "null"]},
+            "free_gib": {"type": ["number", "null"]},
+            "limit_gib": {"type": ["number", "null"]},
+            "free_after_gib": {"type": ["number", "null"]},
+            "free_after_s": {"type": ["number", "null"]},
+            "held": {"type": "array", "items": {"type": "object"}},
+            "memory": {"type": "object"},
+            "memory_window": {"type": "string"}
           }
         },
         "shot_set": {

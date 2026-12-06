@@ -302,8 +302,12 @@ pub struct GuardStop {
     /// The Job was ended; and it was empty within the wait after.
     pub ended: bool,
     pub job_empty: bool,
-    /// Free commit once the port's processes were gone.
+    /// Free commit once the port's processes were gone and their commit was given back (half of what
+    /// they held or more, within [`RELEASE_WAIT`]), and seconds from the end of the Job's wait to
+    /// that sample; None when it did not come back in that time (the text then gives the free commit
+    /// at the stop only).
     pub free_after_bytes: Option<u64>,
+    pub free_after_s: Option<f64>,
     /// Seconds the guard watched before the stop.
     pub after_s: f64,
 }
@@ -328,7 +332,11 @@ impl GuardStop {
             None => "the port's processes could not be read".into(),
         };
         let ended = if self.ended { "Bench ended the port's processes at once (no time for a graceful close)" } else { "Bench could not end the port's processes" };
-        let after = self.free_after_bytes.map(|b| format!("; {} free after", gib(b))).unwrap_or_default();
+        let after = match (self.free_after_bytes, self.free_after_s) {
+            (Some(b), Some(s)) => format!("; {} free {s:.1} s after, once their memory was given back", gib(b)),
+            (Some(b), None) => format!("; {} free after", gib(b)),
+            _ => String::new(),
+        };
         format!("{MESSAGE_START}: free system commit (what Windows can still promise programs, \
                  memory plus page file) stayed under {} ({} free of {} at the stop); {who}. {ended}{after}. Shots measured before the stop keep \
                  their numbers.", gib(self.floor_bytes), gib(self.free_bytes), gib(self.limit_bytes))
@@ -347,6 +355,37 @@ impl GuardStop {
 impl Held {
     fn name_or_pid(&self) -> String {
         if self.name.is_empty() { format!("process {}", self.pid) } else { self.name.clone() }
+    }
+}
+
+/// The plan's line about the guard (information before Run; it never refuses a run).
+pub fn plan_line(cfg: &serde_json::Value) -> String {
+    match floor_from_config(cfg) {
+        Some(f) => format!("commit guard: on, floor {:.1} GiB ([memory] commit_floor_mib = {}): while the port runs, free system commit under it on two \
+                            samples in a row ends the port's processes (COMMIT_GUARD_STOP); it refuses no run", f as f64 / GIB, f / (1 << 20)),
+        None => "commit guard: off ([memory] commit_floor_mib = 0): nothing stops the port if the PC runs out of memory".into(),
+    }
+}
+
+/// The longest wait for an ended port's commit to come back ([`wait_released`]).
+pub const RELEASE_WAIT: Duration = Duration::from_secs(5);
+
+/// Free commit once the ended processes' commit came back: sampled every 100 ms until free commit
+/// is at least `at_stop` plus half of `held` (what they held), for at most `max`. Returns the free
+/// commit and the seconds waited; None if it did not come back in time.
+pub fn wait_released(mut read: impl FnMut() -> Option<(u64, u64)>, at_stop: u64, held: u64, max: Duration) -> Option<(u64, f64)> {
+    let began = Instant::now();
+    let target = at_stop.saturating_add(held / 2);
+    loop {
+        if let Some((avail, _)) = read() {
+            if avail >= target {
+                return Some((avail, began.elapsed().as_secs_f64()));
+            }
+        }
+        if began.elapsed() >= max {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(100));
     }
 }
 
@@ -413,13 +452,18 @@ impl CommitGuard {
                         std::thread::sleep(Duration::from_millis(50));
                     }
                     crate::crashguard::refill_reserve();
+                    // the commit of ended processes comes back a moment after the Job is empty (on the
+                    // 2026-12-06 larp run a sample taken at once still read 7.3 GiB free; 60.9 GB
+                    // seconds later): wait for it, bounded, and say "free after" only once it is back
+                    let held_total: u64 = rows[..k].iter().map(|r| r.private).sum();
+                    let released = if job_empty { wait_released(read, avail, held_total, RELEASE_WAIT) } else { None };
                     let mut held: Vec<Held> = rows[..k].iter().map(|r| Held { pid: r.pid, name: String::from_utf16_lossy(&r.name[..r.len]),
                                                                             private_bytes: r.private }).collect();
                     held.sort_by(|a, b| b.private_bytes.cmp(&a.private_bytes));
                     let rec = GuardStop {
                         floor_bytes: floor, free_bytes: avail, limit_bytes: limit,
                         previous_free_bytes: before.map(|p| p.avail), held, ended, job_empty,
-                        free_after_bytes: read().map(|(a, _)| a), after_s: now,
+                        free_after_bytes: released.map(|r| r.0), free_after_s: released.map(|r| (r.1 * 10.0).round() / 10.0), after_s: now,
                     };
                     on_stop(&rec);
                     *r.lock().unwrap_or_else(|e| e.into_inner()) = Some(rec);
@@ -560,22 +604,47 @@ mod tests {
     }
 
     #[test]
+    fn the_plan_says_the_guard_is_on_and_its_floor() {
+        let on = plan_line(&serde_json::json!({"memory": {"commit_floor_mib": 8192}}));
+        assert!(on.starts_with("commit guard: on, floor 8.0 GiB ([memory] commit_floor_mib = 8192)") && on.contains("it refuses no run"), "{on}");
+        assert!(plan_line(&serde_json::json!({})).contains("floor 1.0 GiB"));
+        assert!(plan_line(&serde_json::json!({"memory": {"commit_floor_mib": 0}})).starts_with("commit guard: off"));
+        assert!(!on.contains("WARNING"), "information, not a warning");
+    }
+
+    #[test]
     fn the_message_names_the_process_its_commit_and_the_free_commit() {
         let g = GuardStop {
             floor_bytes: G, free_bytes: 7 * G / 10, limit_bytes: (78.8 * G as f64) as u64, previous_free_bytes: Some(9 * G / 10),
             held: vec![Held { pid: 6616, name: "larp.exe".into(), private_bytes: (61.2 * G as f64) as u64 }],
-            ended: true, job_empty: true, free_after_bytes: Some(60 * G), after_s: 200.0,
+            ended: true, job_empty: true, free_after_bytes: Some(60 * G), free_after_s: Some(1.2), after_s: 200.0,
         };
         let m = g.message();
         assert!(m.contains("larp.exe (PID 6616) held 61.2 GiB of private commit"), "{m}");
         assert!(m.contains("stayed under 1.0 GiB (0.7 GiB free of 78.8 GiB at the stop)"), "{m}");
         assert!(m.contains("keep the PC from running out of memory"), "{m}");
-        assert!(m.contains("60.0 GiB free after"), "{m}");
+        assert!(m.contains("60.0 GiB free 1.2 s after, once their memory was given back"), "{m}");
+        let at_stop_only = GuardStop { free_after_bytes: None, free_after_s: None, ..g.clone() };
+        assert!(!at_stop_only.message().contains("free after") && !at_stop_only.message().contains("s after"), "{}", at_stop_only.message());
         assert!(!m.to_lowercase().contains("invalid"), "a warning, never a verdict: {m}");
         let r = g.record();
         assert_eq!(r["event"], "commit-guard-stop");
         assert_eq!(r["flag"], FLAG);
         assert_eq!(r["held"][0]["name"], "larp.exe");
+    }
+
+    #[test]
+    fn free_after_is_read_once_the_ended_ports_commit_is_back() {
+        // the 2026-12-06 run: 7.3 GiB free at the stop, 51.6 GiB held, back a moment later
+        let mut seq = [7.3, 7.4, 20.0, 60.9].into_iter().map(|g: f64| (g * G as f64) as u64);
+        let (free, waited) = wait_released(|| seq.next().map(|a| (a, 80 * G)), (7.3 * G as f64) as u64, (51.6 * G as f64) as u64,
+                                           Duration::from_secs(5)).expect("came back");
+        assert_eq!(free, (60.9 * G as f64) as u64, "not the 20 GiB sample: half of what larp held is 25.8 GiB more than at the stop");
+        assert!(waited < 2.0, "{waited}");
+        // never back within the wait: None, and the text keeps the free commit at the stop only
+        let t = Instant::now();
+        assert_eq!(wait_released(|| Some((7 * G, 80 * G)), 7 * G, 50 * G, Duration::from_millis(300)), None);
+        assert!(t.elapsed() < Duration::from_secs(2));
     }
 
     fn launch_waiting_child() -> Launched {

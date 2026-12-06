@@ -94,6 +94,18 @@ pub fn summarize(r: &Value) -> String {
         out.push("> **WARM-UP PASS: these results are discarded by design; do not compare them.**".into());
         out.push(String::new());
     }
+    // 1.0.23: the commit guard ended the port: said first, in the words the run printed, with the
+    // game process's memory up to the stop (a warning, not a verdict)
+    if let Some(g) = run.get("commit_guard").filter(|g| g.is_object()) {
+        out.push(format!("> **{}**", py_str(&g["text"])));
+        let m = &g["memory"];
+        if m.is_object() {
+            out.push(format!(">\n> Game process from the launch to the stop (median / peak): private commit {} GiB, working set {} GiB, private working set {} GiB, hard faults {}.",
+                stat(&m["private_commit_gib"], 1), stat(&m["working_set_gib"], 1), stat(&m["private_working_set_gib"], 1),
+                if m["hard_faults"]["status"] == "measured" { format!("{} ({} per s)", py_str(&m["hard_faults"]["count"]), py_str(&m["hard_faults"]["per_s"])) } else { "not measured".into() }));
+        }
+        out.push(String::new());
+    }
     let hot: Vec<&Value> = sc.pointer("/compiles/per_segment").and_then(|v| v.as_array()).into_iter().flatten()
         .filter(|x| truthy(&x["measured"]) && x.get("lines_with_compiles").map(truthy).unwrap_or(false)).collect();
     if !hot.is_empty() {

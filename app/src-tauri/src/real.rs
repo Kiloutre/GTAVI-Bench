@@ -384,12 +384,27 @@ impl RealService {
         if let Some(p) = &pw_plan {
             resolved.settings = p.settings.clone();
         }
-        let (kept, skipped) = layers::drop_unsupported(profile, &resolved.settings);
+        let (kept, mut skipped) = layers::drop_unsupported(profile, &resolved.settings);
         let mut skipped_keys = vec![];
         if !skipped.is_empty() {
             // dropped, or set to the value the port imposes (Series S: its 1920x1080)
             skipped_keys = resolved.settings.iter().filter(|(k, v)| kept.get(*k) != Some(*v)).map(|(k, _)| k.clone()).collect();
             resolved.settings = kept;
+        }
+        // 1.0.23: a setting that needs a runtime this port build does not have (DLSS without its
+        // files: mandy, 2026-12-06, still got LEONIDA_DLSS_QUALITY=quality) is not passed; the
+        // PortWatch plan already leaves it out (its closest settings), other presets here
+        if pw_plan.is_none() {
+            if let Some(exe) = layer_exe {
+                let rt = layers::find_runtime(profile, &resolved.settings, &exe.to_string_lossy(),
+                    &|k| std::env::var(k).ok().filter(|v| !v.is_empty()), &|p| p.is_file());
+                let (drop, why) = runtime_less(profile, &resolved.settings, rt.as_ref());
+                for k in drop {
+                    resolved.settings.shift_remove(&k);
+                    skipped_keys.push(k);
+                }
+                skipped.extend(why);
+            }
         }
         RunSettings { resolved, pw_plan, pw_unmatched, skipped, skipped_keys }
     }
@@ -576,6 +591,26 @@ pub(crate) fn cache_state_for(profile: &layers::Profile, layer_exe: Option<&Path
 
 /// [`RealService::run_settings`]: what a run applies on this port, and what was substituted.
 #[derive(Clone, Debug)]
+/// The settings to leave out because the runtime they need is missing for this port build
+/// (`[launch.runtime]` not found and wanted by them): the keys its `wanted_when` names, the upscaler's
+/// mode with the upscaler, and the reason in words (one line, ending with the runtime's flag).
+pub(crate) fn runtime_less(profile: &layers::Profile, settings: &IndexMap<String, Value>, rt: Option<&layers::RuntimeLookup>) -> (Vec<String>, Option<String>) {
+    let Some(rt) = rt.filter(|r| r.dir.is_none() && r.wanted) else { return (vec![], None) };
+    let mut keys: Vec<String> = profile.data.pointer("/launch/runtime/wanted_when").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(Value::as_object).flat_map(|o| o.keys().cloned()).filter(|k| settings.contains_key(k)).collect();
+    if keys.iter().any(|k| k == "upscaler") && settings.contains_key("upscaler_mode") {
+        keys.push("upscaler_mode".into());
+    }
+    keys.sort();
+    keys.dedup();
+    if keys.is_empty() {
+        return (vec![], None);
+    }
+    let why = format!("{} ({} is unavailable for this port build: {}; the port runs without it, {})", keys.join(" and "),
+        portwatch::runtime_name(&rt.flag), rt.reason.clone().unwrap_or_else(|| "its files were not found".into()), rt.flag);
+    (keys, Some(why))
+}
+
 pub(crate) struct RunSettings {
     /// the preset's settings after the substitutions below (the run's `ctx.settings`)
     pub resolved: layers::Resolved,
@@ -1392,6 +1427,8 @@ impl Service for RealService {
         if !named.is_empty() {
             out.blockers.push(format!("a launch variable names the user's own layer data (never allowed): {}", named.join(", ")));
         }
+        // 1.0.23: the commit guard, as information (it refuses nothing)
+        out.lines.push(bench_win::commitguard::plan_line(&cfg));
         // PortWatch: the game's output must be able to reach 3840x2160
         if portwatch::is_portwatch(&preset) {
             let file = match self.portwatch_gate_for(&prof, &resolved, Some(&layer_exe)) {
@@ -2205,5 +2242,34 @@ mod port_cache_tests {
             let fx = revictory_warmed(&other);
             assert_eq!(state_with("revictory", &fx, &run)["state"], "stale", "{k}");
         }
+    }
+
+    #[test]
+    fn a_setting_whose_runtime_is_missing_is_not_passed() {
+        // mandy (Leonida) without DLSS files: LEONIDA_DLSS_QUALITY=quality was still passed
+        let p = profile("leonida");
+        let set: IndexMap<String, Value> = [("upscaler", json!("dlss")), ("upscaler_mode", json!("quality")), ("output_resolution", json!("3840x2160"))]
+            .into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+        let exe = r"C:\Users\Alex\mandy\d3d12\target\diag\leonida.exe";
+        let rt = layers::find_runtime(&p, &set, exe, &|_| None, &|_| false);
+        let (keys, why) = runtime_less(&p, &set, rt.as_ref());
+        assert_eq!(keys, vec!["upscaler".to_string(), "upscaler_mode".to_string()]);
+        let why = why.expect("the reason");
+        assert!(why.contains("DLSS is unavailable for this port build") && why.ends_with("DLSS_UNAVAILABLE)"), "{why}");
+        let mut left = set.clone();
+        for k in &keys {
+            left.shift_remove(k);
+        }
+        let paths = layers::LaunchPaths { layer_exe: exe, game_exe: "g.exe", run_dir: "r", cache_dir: "c", save_dir: None, home_dir: None };
+        let lp = layers::launch_plan(&p, &left, &paths, None);
+        assert!(!lp.env.keys().any(|k| k.contains("DLSS_QUALITY")), "{:?}", lp.env);
+        // DLSS files found: nothing is left out
+        let found = layers::find_runtime(&p, &set, exe, &|_| None, &|_| true);
+        assert_eq!(runtime_less(&p, &set, found.as_ref()), (vec![], None));
+        // FSR or none asked: DLSS not wanted, nothing left out
+        let mut fsr = set.clone();
+        fsr.insert("upscaler".into(), json!("none"));
+        let rt = layers::find_runtime(&p, &fsr, exe, &|_| None, &|_| false);
+        assert_eq!(runtime_less(&p, &fsr, rt.as_ref()).0, Vec::<String>::new());
     }
 }

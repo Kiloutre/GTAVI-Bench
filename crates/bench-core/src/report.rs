@@ -1282,6 +1282,31 @@ fn id_inputs(run: &RunData, sc: &Loaded, path: &Loaded, preset: &Loaded) -> Stri
 }
 
 const T0_FALLBACK_SOURCE: &str = "world_entry_plus_offset";
+/// t0 of a run the commit guard ended before the path could start: the stop.
+const T0_GUARD_SOURCE: &str = "commit_guard_stop";
+
+/// The commit guard's stop (`run.commit_guard`, 1.0.23): what it saw and the game process's memory
+/// from the launch to the stop (the shots' windows hold none when the stop came before them).
+fn commit_guard_block(run: &RunData, e: &Value) -> Value {
+    let t = e["t"].as_f64().unwrap_or(0.0);
+    let launch = load_marks(run).launch;
+    let gib = |k: &str| e[k].as_f64().map(|b| num(round(b / GIB, 2))).unwrap_or(Value::Null);
+    let held: Vec<Value> = e["held"].as_array().into_iter().flatten().map(|h| json!({
+        "pid": h["pid"], "name": h["name"], "private_commit_gib": h["private_bytes"].as_f64().map(|b| num(round(b / GIB, 2))).unwrap_or(Value::Null)})).collect();
+    let mut b = json!({
+        "text": e["text"],
+        "after_launch_s": launch.map(|l| num(round(t - l, 1))).unwrap_or(Value::Null),
+        "floor_gib": gib("floor_bytes"), "free_gib": gib("free_bytes"), "limit_gib": gib("limit_bytes"),
+        "free_after_gib": gib("free_after_bytes"), "free_after_s": e.get("free_after_s").cloned().unwrap_or(Value::Null),
+        "held": held,
+    });
+    if let Some(l) = launch {
+        // the sample just after the stop still sees the process: up to the stop and one second more
+        b["memory"] = memory_block(run, l, t + 1.0).0;
+        b["memory_window"] = json!("from the launch to Bench's stop");
+    }
+    b
+}
 
 /// The path's t0 (epoch seconds) and where it came from: `given`, else the camera-pin event (a
 /// `t0` marker wins), else world entry plus the path's pin offset (`world_entry_plus_offset`).
@@ -1413,11 +1438,22 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
 
     // --- t0
-    let (t0, t0_source) = find_t0(run, &path.data, opt.t0);
+    let (t0, mut t0_source) = find_t0(run, &path.data, opt.t0);
     if t0_source == T0_FALLBACK_SOURCE {
         flags.add("T0_FALLBACK", "warn", "no camera-pin event: t0 is world entry plus the path's pin offset", None);
     }
-    let t0 = t0.ok_or("cannot place the path: no camera-pin event, marker or world entry in the run")?;
+    // a port the commit guard ended before its world still gets its report (owner, 2026-12-06):
+    // the path is placed at the stop, so every shot is "not measured" (no frames), and the memory
+    // from the launch to the stop is in `run.commit_guard`
+    let guard_stop = run.events.iter().find(|e| e.get("event").and_then(|v| v.as_str()) == Some("commit-guard-stop"));
+    let t0 = match (t0, guard_stop.and_then(|e| e["t"].as_f64())) {
+        (Some(t), _) => t,
+        (None, Some(t)) => {
+            t0_source = T0_GUARD_SOURCE;
+            t
+        }
+        (None, None) => return Err("cannot place the path: no camera-pin event, marker or world entry in the run".into()),
+    };
 
     let shots = defs::path_shots(&path.data);
     let shot_of: IndexMap<String, &Value> = shots.iter().map(|s| (py_str(&s["id"]), s)).collect();
@@ -1489,7 +1525,7 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
     // 1.0.22: the commit guard ended the port before the PC ran out of memory (a warning: the shots
     // measured before the stop keep their numbers)
-    if let Some(e) = run.events.iter().find(|e| e.get("event").and_then(|v| v.as_str()) == Some("commit-guard-stop")) {
+    if let Some(e) = guard_stop {
         flags.add(FLAG_COMMIT_GUARD_STOP, "warn", e["text"].as_str().unwrap_or("Bench stopped the port to keep the PC from running out of memory").to_string(), None);
     }
 
@@ -2337,6 +2373,9 @@ pub fn build(run: &RunData, scenario: &Loaded, path: &Loaded, preset: &Loaded, s
     }
     if !run_tod.is_null() {
         report["run"]["time_of_day"] = run_tod;
+    }
+    if let Some(e) = guard_stop {
+        report["run"]["commit_guard"] = commit_guard_block(run, e);
     }
     // a short run (or another named shot set): which shots it measured, of how many; compared only
     // with runs of the same set (summarize::caveats); a full run has none

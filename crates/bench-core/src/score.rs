@@ -605,7 +605,14 @@ const DOT: &str = " \u{00b7} ";
 
 /// The game process's memory over the measured window; None when no counter was measured.
 pub fn game_ram(rep: &Value) -> Option<GameRam> {
-    let m = &rep["run_summary"]["memory"];
+    game_ram_of(&rep["run_summary"]["memory"], "").or_else(|| {
+        // a run the commit guard ended before any measured window (1.0.23): the memory from the
+        // launch to the stop, labelled so (not a score input)
+        rep.pointer("/run/commit_guard/memory").and_then(|m| game_ram_of(m, ", from the launch to Bench's stop"))
+    })
+}
+
+fn game_ram_of(m: &Value, window: &str) -> Option<GameRam> {
     let g = |k: &str, w: &str| f(m, &format!("/{k}/{w}"));
     let r = GameRam {
         private_ws_median: g("private_working_set_gib", "median"), private_ws_peak: g("private_working_set_gib", "peak"),
@@ -631,7 +638,7 @@ pub fn game_ram(rep: &Value) -> Option<GameRam> {
             (None, None, Some(p)) => format!("{p:.1} GiB private"),
             _ => "not measured".into(),
         },
-        label: if r.commit_median.is_some() { "RAM committed (game process, private commit median)" } else { "RAM in use (game process)" }.into(),
+        label: if r.commit_median.is_some() { format!("RAM committed (game process, private commit median{window})") } else { format!("RAM in use (game process{window})") },
         detail: format!("Private commit {}{DOT}in RAM now (working set) {}{DOT}private working set {}{DOT}dedicated VRAM {} (median / peak)",
             pair(r.commit_median, r.commit_peak), pair(r.ws_median, r.ws_peak), pair(r.private_ws_median, r.private_ws_peak), pair(r.vram_median, r.vram_peak)),
         ..r

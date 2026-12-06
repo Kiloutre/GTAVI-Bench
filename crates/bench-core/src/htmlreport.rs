@@ -385,7 +385,15 @@ fn loading_html(rep: &Value) -> String {
 }
 
 fn memory_html(rep: &Value) -> String {
-    let m = &rep["run_summary"]["memory"];
+    let mut h = memory_table(rep, &rep["run_summary"]["memory"], "");
+    // 1.0.23: a run the commit guard ended: the game process from the launch to the stop as well
+    if let Some(m) = rep.pointer("/run/commit_guard/memory").filter(|m| m.is_object()) {
+        h += &memory_table(rep, m, "from the launch to Bench's stop");
+    }
+    h + &pc_ram_html(rep)
+}
+
+fn memory_table(rep: &Value, m: &Value, window: &str) -> String {
     let row = |label: &str, p: &str, unit: &str| -> String {
         let v = &m[p];
         if v["status"] == "measured" {
@@ -396,12 +404,12 @@ fn memory_html(rep: &Value) -> String {
             format!("<tr><td>{label}</td><td class=dim>not measured</td></tr>")
         }
     };
-    format!("<table><tr><th>Game process (PID scope: {})</th><th></th></tr>{}{}{}{}{}{}</table>",
+    format!("<table><tr><th>Game process{} (PID scope: {})</th><th></th></tr>{}{}{}{}{}{}</table>",
+        if window.is_empty() { String::new() } else { format!(", {}", esc(window)) },
         esc(rep.pointer("/process_scope/label").and_then(Value::as_str).unwrap_or("not recorded")),
         row("RAM committed: private commit (backing guarantee, not resident)", "private_commit_gib", "GiB"), row("In RAM now: working set (resident)", "working_set_gib", "GiB"),
         row("Private working set (excludes shared and mapped pages)", "private_working_set_gib", "GiB"), row("Hard faults (pages read from disk)", "hard_faults", ""),
         row("Video memory, dedicated", "gpu_dedicated_gib", "GiB"), row("Video memory, shared", "gpu_shared_gib", "GiB"))
-        + &pc_ram_html(rep)
 }
 
 /// Every field of the port's identity, with where each came from.
@@ -515,6 +523,11 @@ pub fn render(rep: &Value, assets: &Assets) -> String {
             h += &format!("<li><b>{}</b>: {}</li>", esc(&m.short()), esc(&m.why));
         }
         h += "</ul>";
+    }
+    // 1.0.23: the commit guard ended the port: its reason in the words the run printed (a warning)
+    if let Some(t) = rep.pointer("/run/commit_guard/text").and_then(Value::as_str) {
+        h += &format!("<h3 class=amber>Stopped by Bench to keep the PC from running out of memory</h3><p class=amber>{} ({})</p>",
+            esc(t), crate::report::FLAG_COMMIT_GUARD_STOP);
     }
     // what the run started with despite it (owner, 2026-12-04: "Yes, warnings")
     let started: Vec<(String, String)> = rep.pointer("/run/warnings").and_then(|v| v.as_array()).into_iter().flatten()
