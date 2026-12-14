@@ -765,10 +765,6 @@ when = { framegen = ["2x", "3x", "4x"] }
 require = { upscaler = ["dlss", "fsr"] }
 message = "larp's frame generation needs DLSS or FSR upscaling"
 
-[[constraint]]
-forbid = { window_mode = "borderless" }
-message = "larp opens a window; borderless is only its Alt+Enter toggle"
-
 [[evidence]]
 repo = "github.com/gamingwithhomie/larp"
 commit = "85b5b41a99d7685823ce43854b5f524f3109f536"
@@ -794,6 +790,9 @@ note = "main of 2026-12-06 (212 commits after 85b5b41, past tag v1.1.6), read fo
 id = "larp"
 status = "unverified"
 title = "larp (CNF): run --execute, LARP_* switches, timed pad script, 5 s averages"
+[[variant.constraint]]
+forbid = { window_mode = "borderless" }
+message = "larp opens a window; borderless is only its Alt+Enter toggle"
 
 [[variant]]                     # MiniVI v2.0: larp-based MiniVI.exe with LARP_HW_RT and multi-vendor AMD/NVIDIA support
 id = "minivi-v2"
@@ -824,6 +823,9 @@ channel = "env"
 key = "{P}_HW_RT"
 values = { off = "0", hardware = "1" }
 [[variant.constraint]]
+forbid = { window_mode = "borderless" }
+message = "larp opens a window; borderless is only its Alt+Enter toggle"
+[[variant.constraint]]
 forbid = { ray_tracing = "software" }
 message = "MiniVI v2.0's ray tracing is hardware DXR only (LARP_HW_RT=0|1)"
 [[variant.evidence]]
@@ -834,4 +836,52 @@ note = "branch v2.0 read 2026-12-06 (GPL-3.0-or-later, larp-based rewrite keepin
 sha256 = "e38db5112e8a9071894b4fecd6d749730dc98de21622a5fe36bce99d6212c165"
 commit = "9edb5453f162a2b2ace9233857a95839c0b6a4a4"
 repo = "https://github.com/Androtim/MiniVI"
+
+[[variant]]                     # MiniXS (renamed from MiniVI at v2.1.0): larp-based MiniXS.exe with LARP_HW_RT and LARP_DISPLAY_MODE
+id = "minixs"
+status = "unverified"
+title = "MiniXS (larp-based, MiniXS.exe): run --execute, LARP_* + LARP_HW_RT + LARP_DISPLAY_MODE, timed pad script"
+[variant.detect]
+exe_names = ["MiniXS.exe"]
+files = ["apps/larp/src/play.rs", "docs/asset-policy.md"]
+files_required = ["apps/larp/src/play.rs", "docs/asset-policy.md"]
+text_markers = { "README.md" = "MiniXS" }
+priority = 7
+exe_strings_required = ["minixs-play-", "LARP_CACHE_DIR"]
+[variant.detect.exe_strings]
+"minixs-play-" = 4              # MiniXS's play log filename prefix (apps/larp/src/play.rs)
+"LARP_HW_RT" = 2                # explicit DXR toggle (apps/larp/src/run.rs:246)
+[variant.capabilities]
+settings = ["console_profile", "output_resolution", "upscaler", "upscaler_mode", "framegen",
+            "framegen_type", "frame_cap_fps", "ray_tracing", "window_mode"]
+[variant.notes]
+ray_tracing = "LARP_HW_RT=0 disables DXR hardware ray tracing (apps/larp/src/run.rs:246); LARP_HW_RT=1 (default) enables DXR hardware ray tracing"
+window = "LARP_DISPLAY_MODE=windowed (default) | borderless-windowed (centered unstretched borderless window) | borderless (screen-filling)"
+framegen = "LARP_FRAME_GENERATION (off, 2x..4x) and LARP_FRAME_GENERATOR (dlss, fsr, mvfg, ditto), plus Intel XeSS frame generation via LARP_XESS_FG=2..4 with libxess_fg.dll and libxell.dll in LARP_XESS_PATH (crates/larp-gpu/src/xefg.rs); GTAVI-Bench maps auto, dlss, and fsr"
+[variant.upscaling]
+vendors = ["nvidia", "amd", "intel"]
+upscalers = { dlss = ["dlaa", "quality", "balanced", "performance", "ultraperformance"], fsr = ["quality", "balanced", "performance", "ultraperformance"], xess = [] }
+note = "DLSS on NVIDIA, AMD FSR (FSR 4 where AMD's SDK offers it, else FSR 3.1) on NVIDIA, AMD RDNA 2/3/4, and Intel GPUs, plus DittoSR (LARP_UPSCALER=dittosr, LARP_DITTOSR_PATH); no XeSS upscaler (XeSS is frame generation only via LARP_XESS_FG=2..4); LARP_UPSCALER_SCALE sets the render scale"
+[[variant.map]]
+setting = "ray_tracing"
+channel = "env"
+key = "{P}_HW_RT"
+values = { off = "0", hardware = "1" }
+[[variant.map]]
+setting = "window_mode"
+when = { window_mode = "borderless" }
+channel = "env"
+key = "{P}_DISPLAY_MODE"
+value = "borderless-windowed"
+[[variant.constraint]]
+forbid = { ray_tracing = "software" }
+message = "MiniXS's ray tracing is hardware DXR only (LARP_HW_RT=0|1)"
+[[variant.evidence]]
+repo = "github.com/Androtim/MiniXS"
+commit = "4265fff914e55765fe94ad411083e1b1c24d7990"
+note = "v2.2.1 tag read 2026-12-14 (GPL-3.0-or-later, renamed from Androtim/MiniVI starting at v2.1.0): apps/larp/src/play.rs (`minixs-play-` log prefix, `run` + `play` CLI), apps/larp/src/run.rs:246 (`LARP_HW_RT=0|1`), crates/larp-game/src/settings.rs (`LARP_UPSCALER=off|dlss|fsr|dittosr`, `LARP_FRAME_GENERATION=off|2x|3x|4x`, `LARP_FRAME_GENERATOR=dlss|fsr|mvfg|ditto`), crates/larp-hle/src/settings/extra.rs (`LARP_DISPLAY_MODE=windowed|borderless-windowed|borderless`), crates/larp-gpu/src/xefg.rs (`LARP_XESS_FG=2..4`, `LARP_XESS_PATH`), docs/asset-policy.md"
+[[variant.known_build]]         # release v2.2.1 (GitHub release asset MiniXS.exe.sha256)
+sha256 = "4b449af4ed1ec949a95cc10d3236e14208c269f391ff5dd54030f4c98e47e584"
+commit = "4265fff914e55765fe94ad411083e1b1c24d7990"
+repo = "https://github.com/Androtim/MiniXS"
 

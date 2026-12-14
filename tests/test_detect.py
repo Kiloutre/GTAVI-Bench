@@ -276,6 +276,13 @@ def test_larp_release_is_its_own_profile_with_its_pad_script():
         assert (dmv2.profile.id, dmv2.confidence) == ("minivi-v2", "high"), (dmv2.profile.id, dmv2.confidence, dmv2.alternatives)
         assert dmv2.profile.status == "unverified" and dmv2.profile.launchable
         assert "ray_tracing" in dmv2.profile.capabilities["settings"]
+        # MiniXS (renamed from MiniVI at v2.1.0): MiniXS.exe + minixs-play- + LARP_CACHE_DIR + LARP_HW_RT
+        mxs = exe(t / "minixs/MiniXS.exe", "minixs-play-", "LARP_CACHE_DIR", "LARP_DATA_DIR",
+                  "LARP_INPUT_SCRIPT", "LARP_HW_RT", "larp-image-", "LARP_UPSCALER_SCALE")
+        dmxs = det(mxs)
+        assert (dmxs.profile.id, dmxs.confidence) == ("minixs", "high"), (dmxs.profile.id, dmxs.confidence, dmxs.alternatives)
+        assert dmxs.profile.status == "unverified" and dmxs.profile.launchable
+        assert {"ray_tracing", "window_mode"} <= set(dmxs.profile.capabilities["settings"])
 
 
 def _tree(root: Path, prefix: str) -> Path:

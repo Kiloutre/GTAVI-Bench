@@ -1170,6 +1170,11 @@ mod release_tests {
         let dmv2 = det(&clues("C:/r/mv2", &[("MiniVI.exe", mv2, &["LARP"])], Some("MiniVI.exe")));
         assert_eq!((dmv2.profile.id.as_str(), dmv2.profile.status.as_str()), ("minivi-v2", "unverified"));
         assert!(dmv2.profile.launchable() && dmv2.profile.cap("settings").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|k| k.as_str() == Some("ray_tracing"))));
+        // MiniXS (renamed from MiniVI at v2.1.0): MiniXS.exe + minixs-play- + LARP_CACHE_DIR + LARP_HW_RT
+        let mxs: &[&str] = &["minixs-play-", "LARP_CACHE_DIR", "LARP_DATA_DIR", "LARP_INPUT_SCRIPT", "LARP_HW_RT", "larp-image-", "LARP_UPSCALER_SCALE"];
+        let dmxs = det(&clues("C:/r/mxs", &[("MiniXS.exe", mxs, &["LARP"])], Some("MiniXS.exe")));
+        assert_eq!((dmxs.profile.id.as_str(), dmxs.profile.status.as_str()), ("minixs", "unverified"));
+        assert!(dmxs.profile.launchable() && dmxs.profile.cap("settings").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|k| k.as_str() == Some("ray_tracing"))));
         // `{layer}` with backslashes only on Windows: LoadLibraryExW joins it (LOAD_WITH_ALTERED_SEARCH_PATH)
         let fsr = if cfg!(windows) { r"C:\Users\Alex\larp\bin\fsr" } else { "C:/Users/Alex/larp/bin\\fsr" };
         assert_eq!(plan.env["LARP_FSR_PATH"], fsr);

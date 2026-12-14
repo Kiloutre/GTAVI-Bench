@@ -41,7 +41,7 @@ def test_everything_loads():
                              "blackbebe", "leonida", "jaxe", "generic", "unknown", "vesper", "leila", "victory-bogdy",
                              "nova", "openscarlett", "fitgirl", "hitman-v7", "revictory", "victory-xmem",
                              "victory-fsr4k", "victory-xess", "victory-intel", "victory-locked", "minivi", "jaxe-amd", "razda4a-xen",
-                             "percyscarlett", "midrange-lab", "arc-b580-notes", "larp", "minivi-v2"}
+                             "percyscarlett", "midrange-lab", "arc-b580-notes", "larp", "minivi-v2", "minixs"}
     assert "_template" not in profiles and "template" not in profiles
 
 
@@ -290,6 +290,20 @@ def test_minivi_v2_maps_ray_tracing_and_multi_vendor():
     assert pw.channels["env"]["LARP_HW_RT"] == "0"
     rt = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "hardware"}).settings)
     assert rt.unsupported == [] and rt.channels["env"]["LARP_HW_RT"] == "1"
+    sw = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "software"}).settings)
+    assert any("hardware DXR only" in u for u in sw.unsupported)
+    assert set(p.data["upscaling"]["vendors"]) == {"nvidia", "amd", "intel"}
+
+
+def test_minixs_maps_ray_tracing_borderless_and_multi_vendor():
+    p = get_profile("minixs")
+    pw = map_settings(p, resolve(load_preset("portwatch")).settings)
+    assert pw.unsupported == [] and pw.uncontrolled == []
+    assert pw.channels["env"]["LARP_HW_RT"] == "0"
+    rt = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "hardware", "window_mode": "borderless"}).settings)
+    assert rt.unsupported == [] and rt.uncontrolled == []
+    assert rt.channels["env"]["LARP_HW_RT"] == "1"
+    assert rt.channels["env"]["LARP_DISPLAY_MODE"] == "borderless-windowed"
     sw = map_settings(p, resolve(load_preset("portwatch"), {"ray_tracing": "software"}).settings)
     assert any("hardware DXR only" in u for u in sw.unsupported)
     assert set(p.data["upscaling"]["vendors"]) == {"nvidia", "amd", "intel"}
